@@ -153,6 +153,7 @@ input, select, textarea {
   background: var(--poz); color: var(--tekst);
 }
 textarea { min-height: 70px; }
+input:disabled, select:disabled { background: transparent; border-style: dashed; color: var(--tekst-slab); opacity: 1; }
 input[type="checkbox"] { width: auto; min-height: 0; }
 
 .znak {
@@ -163,6 +164,9 @@ input[type="checkbox"] { width: auto; min-height: 0; }
 .znak.zeleno { background: var(--glavna); border-color: var(--glavna); color: #fff; }
 .znak.zuto { background: var(--upozorenje); border-color: var(--upozorenje); color: #241c00; }
 .znak.crveno { background: var(--opasnost); border-color: var(--opasnost); color: #fff; }
+
+/* sta nije uspelo - prijava, razmena sa klubom */
+.greska { color: var(--opasnost); }
 
 .prazno { text-align: center; color: var(--tekst-slab); padding: 32px 12px; }
 
@@ -291,7 +295,8 @@ body.trci { overflow: hidden; }
 }
 .odbrojavanje .broj { font-size: 7rem; font-weight: 800; line-height: 1; }
 .stoperica .broj { font-size: 4.2rem; font-variant-numeric: tabular-nums; margin: 6px 0; }
-.stoperica .kartica { color: var(--tekst); }
+/* okvir je beo na tamnom, ali kartica u njemu ima svoju podlogu */
+.odbrojavanje .kartica { color: var(--tekst); }
 
 /* opomena da evidencija nije nigde kopirana */
 .opomena-kopija { border-color: var(--upozorenje); background: color-mix(in srgb, var(--upozorenje) 12%, var(--kartica)); }

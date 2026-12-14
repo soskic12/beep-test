@@ -1,11 +1,11 @@
 # Stanje projekta
 
-Zapisano **10. oktobra 2026.** Ovaj dokument postoji zato da se, ako se izgubi
+Zapisano **10. oktobra 2026.**, dopunjeno **14. decembra 2026.** Ovaj dokument postoji zato da se, ako se izgubi
 radni računar, zna tačno dokle se stiglo, šta je odlučeno i zašto — jer se
 odluke ne vide iz koda.
 
-Verzija aplikacije: **v10** · commit `cd131d8` · 29 datoteka · 108 provera u
-Node-u, 111 u pregledaču, sve prolaze.
+Verzija aplikacije: **v11** · 123 provere u Node-u, 111 u pregledaču, sve
+prolaze.
 
 ## Gde sve postoji
 
@@ -19,9 +19,10 @@ Objavljivanje je samo: svaki `git push` na `main` Cloudflare sam objavi za
 dvadesetak sekundi. Nema koraka prevođenja ni zavisnosti — što stoji u
 datotekama, to se izvršava.
 
-**Evidencija trenera (igrači i rezultati) nije ovde.** Ona stoji u pregledaču
-na telefonu i ne postoji nigde drugde dok se ne napravi izvoz. Zato aplikacija
-opominje kad ima testiranja koja nisu ni u jednoj kopiji.
+**Evidencija (igrači i rezultati) nije ovde.** Stoji na telefonu, a od v11, kad
+se trener prijavi, i u bazi kluba (Supabase, projekat `evidencija-kluba`). Ko
+nije prijavljen, ima je samo na telefonu, i njega aplikacija opominje da
+napravi kopiju.
 
 ## Šta aplikacija radi
 
@@ -97,17 +98,18 @@ Redom kojim su se pojavili — korisno jer pokazuje gde ova vrsta aplikacije pec
 9. Kod antropometrije je pisalo „najbolji 195 cm" — merenje nema najboljeg.
 10. Obrisano testiranje je i dalje davalo rezultate u kartonu.
 11. Promena u istoj milisekundi kao sinhronizacija ne bi se poslala nikad.
+12. U šemi baze je svaki prijavljen korisnik mogao sebe da upiše kao vlasnika kluba.
+13. Service worker je pamtio i tuđe odgovore, pa bi i spisak dece sa servera
+    ostajao u kešu pregledača. Sada pamti samo datoteke aplikacije.
+14. Naslov svakog pitanja („Uvoz podataka“ i sl.) na svetloj temi bio je beo na belom.
+15. Izmerena visina i težina ulazile su u karton bez pečata izmene.
 
 ## Šta je sledeće
 
-**1. Zajednička evidencija (u toku).** Pripremljeno je sve što ne zavisi od
-servera: svaki zapis nosi vreme izmene, brisanje ostavlja trag, `DB.promene()`
-i `DB.spoji()` rade i provereni su sa 12 provera. Šema baze i uputstvo stoje u
-[`server/`](server/).
-
-> **Čeka se:** Supabase projekat (uputstvo: [`server/UPUTSTVO.md`](server/UPUTSTVO.md)),
-> pa **Project URL** i **anon public** ključ. Posle toga: prijava, dugme za
-> sinhronizaciju i prikaz stanja.
+**1. Zajednička evidencija.** Prijava i razmena rade (`js/server.js`, kartica na
+vrhu Podešavanja), kako — piše u [`server/UPUTSTVO.md`](server/UPUTSTVO.md).
+Sledeće: ekran za saglasnosti roditelja i datum lekarskog. Te tabele i pravila
+su u klupskom projektu (`sku elbraco basketball/evidencija/`), ne ovde.
 
 **2. Norme.** Izvori koji stvarno postoje popisani su u [README](README.md).
 Za beep test su primenljivi (protokol ne zavisi od opreme); za sprint i skok
@@ -131,7 +133,7 @@ pravilu starije. Povratak je jedna naredba i ne traži ništa osim Node-a:
 ```bash
 git clone https://github.com/soskic12/beep-test.git
 cd beep-test
-node --test test/*.test.js      # mora: 108 provera, 0 padova
+node --test test/*.test.js      # mora: 123 provere, 0 padova
 ```
 
 Ako sve prolazi, povratak je uspeo — nema šta drugo da se podešava, nema
@@ -153,7 +155,7 @@ nego samo *Podešavanja → Izvoz (JSON)*.
 ## Kako se radi na projektu
 
 ```bash
-node --test test/*.test.js          # 108 provera, bez ijedne zavisnosti
+node --test test/*.test.js          # 123 provere, bez ijedne zavisnosti
 python -m http.server 8765          # pa http://localhost:8765/
 #                                     i http://localhost:8765/test/ekrani.html
 ```

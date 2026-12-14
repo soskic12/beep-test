@@ -42,6 +42,17 @@ as $$
   select klub_id from trener where id = auth.uid()
 $$;
 
+-- Uloga prijavljenog: 'vlasnik', 'trener' ili null ako nije ničiji trener.
+create or replace function moja_uloga()
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select uloga from trener where id = auth.uid()
+$$;
+
 -- ------------------------------------------------------------ evidencija
 
 -- id je text, ne uuid: aplikacija radi i u pregledačima bez crypto.randomUUID,
@@ -63,13 +74,40 @@ create table if not exists testiranje (
   -- izvučeno iz JSON-a da se po njemu može tražiti i izveštavati,
   -- bez razbijanja zapisa na kolone
   vrsta      text generated always as (podaci ->> 'vrsta') stored,
-  datum      timestamptz generated always as ((podaci ->> 'datum')::timestamptz) stored
+  -- datum ostaje tekst (ISO, uvek UTC, pa se redom i poredi): Postgres ne
+  -- dozvoljava pretvaranje u vreme u izračunatoj koloni
+  datum      text generated always as (podaci ->> 'datum') stored
 );
 
--- Povlačenje ide po klubu i vremenu izmene — po tome i indeks.
-create index if not exists igrac_klub_izmenjen on igrac (klub_id, izmenjen);
-create index if not exists testiranje_klub_izmenjen on testiranje (klub_id, izmenjen);
 create index if not exists testiranje_klub_vrsta on testiranje (klub_id, vrsta);
+
+-- ------------------------------------------------- redni broj prispeća
+
+-- Svaki upis dobija redni broj, a telefon pamti do kog je stigao. Vreme izmene
+-- za to ne valja: testiranje urađeno bez mreže u ponedeljak, a poslato u petak,
+-- ne bi nikad stiglo do trenera koji se povezao u sredu.
+create sequence if not exists sinh_redni;
+
+alter table igrac      add column if not exists redni bigint not null default 0;
+alter table testiranje add column if not exists redni bigint not null default 0;
+
+create index if not exists igrac_klub_redni on igrac (klub_id, redni);
+create index if not exists testiranje_klub_redni on testiranje (klub_id, redni);
+
+-- Brava drži upise u redu do kraja transakcije. Bez nje bi broj 6 mogao da se
+-- vidi pre broja 5, pa bi telefon preskočio peticu zauvek.
+create or replace function stavi_redni() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  perform pg_advisory_xact_lock(hashtext('sinh_redni'));
+  new.redni := nextval('sinh_redni');
+  return new;
+end $$;
+
+create trigger stavi_redni before insert or update on igrac
+  for each row execute function stavi_redni();
+create trigger stavi_redni before insert or update on testiranje
+  for each row execute function stavi_redni();
 
 -- --------------------------------------------------------- ko šta sme
 
@@ -85,10 +123,17 @@ create policy "svoj klub" on klub
 
 create policy "svoj nalog" on trener
   for select using (id = auth.uid() or klub_id = moj_klub());
-create policy "svoj nalog upis" on trener
-  for insert with check (id = auth.uid());
-create policy "svoj nalog izmena" on trener
-  for update using (id = auth.uid());
+
+-- Trenere dodaje i menja samo vlasnik, i samo u svom klubu. Da svako može da
+-- upiše sam sebe, prijavljen korisnik bi sebi dodelio klub i ulogu vlasnika i
+-- video svu decu. Prvi vlasnik se upisuje ručno, na dnu ove datoteke.
+create policy "trenere dodaje vlasnik" on trener
+  for insert with check (moja_uloga() = 'vlasnik' and klub_id = moj_klub());
+create policy "trenere menja vlasnik" on trener
+  for update using (moja_uloga() = 'vlasnik' and klub_id = moj_klub())
+  with check (moja_uloga() = 'vlasnik' and klub_id = moj_klub());
+create policy "trenere uklanja vlasnik" on trener
+  for delete using (moja_uloga() = 'vlasnik' and klub_id = moj_klub() and id <> auth.uid());
 
 create policy "igraci svog kluba" on igrac
   for all using (klub_id = moj_klub()) with check (klub_id = moj_klub());
@@ -113,6 +158,10 @@ begin
   if klub is null then
     raise exception 'nalog nije vezan ni za jedan klub';
   end if;
+
+  -- ista brava kao u stavi_redni, ali pre prvog reda: dva telefona koja šalju
+  -- iste zapise drugim redom inače bi čekala jedan drugog
+  perform pg_advisory_xact_lock(hashtext('sinh_redni'));
 
   if tabela = 'igrac' then
     insert into igrac (id, klub_id, podaci, izmenjen, obrisan)
@@ -146,17 +195,64 @@ begin
 end;
 $$;
 
+-- ------------------------------------------------------ povlačenje izmena
+
+-- Sve što je u klubu stiglo posle rednog broja `od`, redom. Uz to ide i ko je
+-- prijavljen, da aplikacija zna ulogu i da ne pomeša dva kluba.
+create or replace function sinh_povuci(od bigint, najvise integer default 200)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = public
+as $$
+  with novo as (
+    select * from (
+      select redni, 'igrac' as tabela, podaci from igrac
+      where klub_id = moj_klub() and redni > od
+      union all
+      select redni, 'testiranje', podaci from testiranje
+      where klub_id = moj_klub() and redni > od
+    ) sve
+    order by redni
+    limit najvise
+  )
+  select jsonb_build_object(
+    'nalog', (select jsonb_build_object('ime', t.ime, 'uloga', t.uloga, 'klub', k.naziv, 'klubId', k.id)
+              from trener t join klub k on k.id = t.klub_id where t.id = auth.uid()),
+    'zapisi', coalesce((select jsonb_agg(jsonb_build_object('tabela', tabela, 'podaci', podaci) order by redni)
+                        from novo), '[]'::jsonb),
+    'redni', coalesce((select max(redni) from novo), od),
+    'imaJos', (select count(*) from novo) = najvise
+  )
+$$;
+
+-- ------------------------------------------------------------- dozvole
+
+-- Novi Supabase projekti ne otvaraju tabele sami, a stariji ih otvaraju svima.
+-- Zato ovde piše izričito: prijavljen dolazi do tabela (a pravila gore određuju
+-- do kojih redova), neprijavljen ni do čega.
+revoke all on klub, trener, igrac, testiranje from anon, authenticated;
+grant select on klub to authenticated;
+grant select, insert, update, delete on trener, igrac, testiranje to authenticated;
+
+revoke all on sequence sinh_redni from anon, authenticated;
+revoke all on function stavi_redni() from public, anon, authenticated;
+
+revoke all on function moj_klub(), moja_uloga(), sinh_upisi(jsonb, text), sinh_povuci(bigint, integer) from public, anon;
+grant execute on function moj_klub(), moja_uloga(), sinh_upisi(jsonb, text), sinh_povuci(bigint, integer) to authenticated;
+
 -- ------------------------------------------------- prvi klub i prvi trener
 --
--- Pokrenuti tek POSLE prve prijave u aplikaciju (da nalog postoji), i
--- zameniti adresu svojom:
+-- Nalog se prvo napravi (Authentication → Users → Add user), pa se pusti ovo,
+-- sa svojom adresom:
 --
---   insert into klub (naziv) values ('ŠKK Elbraco Technoland')
+--   insert into klub (naziv) values ('SKU Elbraco Basketball')
 --   returning id;
 --
 --   insert into trener (id, klub_id, ime, uloga)
 --   select u.id, k.id, 'Ime trenera', 'vlasnik'
 --   from auth.users u, klub k
---   where u.email = 'adresa@primer.com' and k.naziv = 'ŠKK Elbraco Technoland';
+--   where u.email = 'adresa@primer.com' and k.naziv = 'SKU Elbraco Basketball';
 --
 -- Svaki sledeći trener se dodaje istim upisom, sa ulogom 'trener'.

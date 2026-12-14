@@ -5,7 +5,7 @@
   var P = global.Protocol;
   /* Isti broj stoji i u sw.js (KES) - provera ih uporedjuje, da se ne
      razidju. Kad se objavi izmena, podize se na oba mesta. */
-  var VERZIJA = 'v10';
+  var VERZIJA = 'v11';
   var app = document.getElementById('app');
   var trakaEl = document.getElementById('traka');
 
@@ -217,6 +217,7 @@
   var prikaziArhivirane = false;
 
   function ekranIgraci() {
+    var trenerski = global.Server.trenerski();
     var svi = global.DB.igraci(prikaziArhivirane);
     var grupe = global.DB.grupe();
     var lista = svi.filter(function (p) {
@@ -227,7 +228,8 @@
 
     app.innerHTML =
       '<div class="zaglavlje"><h1>Igrači</h1>' +
-      '<a class="dugme glavno" href="#/novi-igrac">+ Novi</a></div>' +
+      (trenerski ? '' : '<a class="dugme glavno" href="#/novi-igrac">+ Novi</a>') + '</div>' +
+      opomenaZaPrijavu() +
       '<input id="pretraga" placeholder="Pretraga po imenu ili broju" value="' + esc(pretraga) + '">' +
       (grupe.length ? '<label>Grupa</label><select id="grupa">' +
         '<option value="">— sve grupe —</option>' +
@@ -262,12 +264,16 @@
     if (imaIgraca) {
       return '<div class="prazno">Nijedan igrač ne odgovara pretrazi.</div>';
     }
+    if (global.Server.trenerski()) {
+      return '<div class="prazno">Spisak dece vodi vlasnik evidencije. Pojaviće se ovde čim telefon dobije mrežu.</div>';
+    }
     return '<div class="kartica uputstvo">' +
       '<h2>Za početak</h2>' +
       '<ol>' +
       '<li>Dodaj igrače dugmetom <b>+ Novi</b> — ime, broj dresa i grupa su dovoljni.</li>' +
       '<li>Idi na <b>Novi test</b> i izaberi šta radiš danas.</li>' +
       '<li>Posle testiranja napravi <b>rezervnu kopiju</b> u Podešavanjima — podaci stoje samo na ovom uređaju.</li>' +
+      '<li>Ako klub već ima zajedničku evidenciju, samo se <a href="#/podesavanja">prijavi</a> i spisak stiže sam.</li>' +
       '</ol></div>';
   }
 
@@ -296,24 +302,27 @@
 
   function ekranFormaIgraca(id) {
     var p = id ? global.DB.igrac(id) : null;
-    if (id && !p) { idi('#/igraci'); return; }
+    var trenerski = global.Server.trenerski();
+    if ((id && !p) || (!id && trenerski)) { idi('#/igraci'); return; }
+    var zakljucano = trenerski ? ' disabled' : '';
     var v = p || { ime: '', broj: '', grupa: '', datumRodjenja: '', pol: '', visina: '', tezina: '', beleska: '' };
     app.innerHTML =
       '<div class="zaglavlje"><button class="tiho" id="nazad">‹ Nazad</button><h1>' + (p ? 'Izmena igrača' : 'Novi igrač') + '</h1></div>' +
       '<div class="kartica">' +
-      '<label for="ime">Ime i prezime *</label><input id="ime" value="' + esc(v.ime) + '" autocomplete="off">' +
+      (trenerski ? '<div class="slab">Ime, datum rođenja i pol menja vlasnik evidencije.</div>' : '') +
+      '<label for="ime">Ime i prezime *</label><input id="ime" value="' + esc(v.ime) + '" autocomplete="off"' + zakljucano + '>' +
       '<label for="broj">Broj (dres)</label><input id="broj" value="' + esc(v.broj) + '" inputmode="numeric">' +
       '<label for="grupa">Grupa / ekipa</label><input id="grupa" value="' + esc(v.grupa) + '" list="grupe" autocomplete="off">' +
       '<datalist id="grupe">' + global.DB.grupe().map(function (g) { return '<option value="' + esc(g) + '">'; }).join('') + '</datalist>' +
       '<label for="rodjen">Datum rođenja <span class="slab">(za VO2max po uzrastu)</span></label>' +
-      '<input id="rodjen" type="date" value="' + esc(v.datumRodjenja) + '">' +
-      '<label for="pol">Pol</label><select id="pol">' +
+      '<input id="rodjen" type="date" value="' + esc(v.datumRodjenja) + '"' + zakljucano + '>' +
+      '<label for="pol">Pol</label><select id="pol"' + zakljucano + '>' +
       ['', 'M', 'Z'].map(function (x) {
         return '<option value="' + x + '"' + (x === v.pol ? ' selected' : '') + '>' + (x === '' ? '—' : (x === 'M' ? 'Muški' : 'Ženski')) + '</option>';
       }).join('') + '</select>' +
       '<div class="red" style="gap:12px">' +
       '<div class="rast"><label for="visina">Visina (cm)</label><input id="visina" inputmode="numeric" value="' + esc(v.visina) + '"></div>' +
-      '<div class="rast"><label for="tezina">Tezina (kg)</label><input id="tezina" inputmode="numeric" value="' + esc(v.tezina) + '"></div>' +
+      '<div class="rast"><label for="tezina">Težina (kg)</label><input id="tezina" inputmode="numeric" value="' + esc(v.tezina) + '"></div>' +
       '</div>' +
       '<label for="beleska">Beleška</label><textarea id="beleska">' + esc(v.beleska) + '</textarea>' +
       '</div>' +
@@ -355,10 +364,12 @@
       '</div>' +
       (sviRez.length ? poVrstama(sviRez).map(karticaVrste).join('')
         : '<div class="prazno">Još nema odrađenih testova za ovog igrača.</div>') +
-      '<div class="dugmad razmak"><button id="arhiviraj">' + (p.arhiviran ? 'Vrati iz arhive' : 'Arhiviraj') + '</button>' +
-      '<button class="opasno" id="obrisi">Obriši igrača</button></div>';
+      (global.Server.trenerski() ? '' :
+        '<div class="dugmad razmak"><button id="arhiviraj">' + (p.arhiviran ? 'Vrati iz arhive' : 'Arhiviraj') + '</button>' +
+        '<button class="opasno" id="obrisi">Obriši igrača</button></div>');
 
     app.querySelector('#nazad').addEventListener('click', function () { idi('#/igraci'); });
+    if (global.Server.trenerski()) return;
     app.querySelector('#arhiviraj').addEventListener('click', function () {
       global.DB.arhivirajIgraca(p.id, !p.arhiviran);
       poruka(p.arhiviran ? 'Vraćen iz arhive.' : 'Arhiviran — ne pojavljuje se pri izboru učesnika.');
@@ -997,7 +1008,9 @@
      je brise. Zato se javlja cim ima testiranja koja nisu ni u jednoj kopiji. */
   function opomenaZaKopiju() {
     var datum = global.DB.nijeUKopiji();
-    if (!datum) return '';
+    var s = global.Server.stanje();
+    if (s.istekla) return opomenaZaPrijavu();
+    if (!datum || (s.prijavljen && !s.ceka)) return '';
     var kopija = global.DB.podesavanja().poslednjaKopija;
     return '<div class="kartica opomena-kopija">' +
       '<b>Evidencija nije nigde kopirana</b>' +
@@ -1006,6 +1019,14 @@
         : 'Podaci stoje samo u ovom pregledaču. Ako se obrišu podaci pregledača, nema ih više.') +
       '</div>' +
       '<div class="dugmad razmak"><a class="dugme" href="#/podesavanja">Napravi kopiju</a></div></div>';
+  }
+
+  function opomenaZaPrijavu() {
+    if (!global.Server.stanje().istekla) return '';
+    return '<div class="kartica opomena-kopija">' +
+      '<b>Prijava je istekla</b>' +
+      '<div class="slab">Sve što upišeš ostaje na telefonu, ali ne stiže do ostalih trenera dok se ponovo ne prijaviš.</div>' +
+      '<div class="dugmad razmak"><a class="dugme" href="#/podesavanja">Prijavi se</a></div></div>';
   }
 
   function ekranTest(id) {
@@ -1434,9 +1455,10 @@
     /* koju verziju telefon zaista ima - da se ne nagadja kad nesto zapne */
     var oVerziji = VERZIJA;
     var pod = global.DB.podesavanja();
-    var s = global.DB.state();
+    var igraca = global.DB.igraci(true).length, testiranja = global.DB.testovi().length;
     app.innerHTML =
       '<div class="zaglavlje"><h1>Podešavanja</h1></div>' +
+      '<div class="kartica" id="klub"></div>' +
       '<div class="kartica">' +
       prekidac('opomena', 'Opomena pre ispadanja', pod.opomena) +
       prekidac('zvuk', 'Zvučni signal', pod.zvuk) +
@@ -1449,8 +1471,9 @@
       '<div class="dugmad razmak"><button class="malo" id="proba">Proba zvuka</button></div>' +
       '</div>' +
       '<div class="kartica"><h2>Podaci</h2>' +
-      '<div class="slab">' + s.igraci.length + ' igrača · ' + s.testovi.length + ' testiranja. ' +
-      'Sve stoji u ovom pregledaču — napravi rezervnu kopiju pre brisanja podataka pregledača ili promene telefona.</div>' +
+      '<div class="slab">' + brojem(igraca, testiranja, ' · ') + '. ' +
+      (global.Server.stanje().prijavljen ? 'Evidencija je i na serveru kluba; kopija je dodatna sigurnost.'
+        : 'Sve stoji u ovom pregledaču — napravi rezervnu kopiju pre brisanja podataka pregledača ili promene telefona.') + '</div>' +
       '<div class="dugmad razmak"><button id="izvoz">Izvoz (JSON)</button>' +
       '<button id="csv">Svi rezultati (CSV)</button></div>' +
       '<div class="slab">Poslednja kopija: ' +
@@ -1473,6 +1496,8 @@
       'Dugme ↺ vraća igrača u trku ako je dodir bio greška.</p>' +
       '<p class="slab">VO2max se računa po Ramsbottomu (ne traži godine); kad je upisan datum rođenja, uz rezultat stoji i Légerova procena.</p>' +
       '</div>';
+
+    nacrtajKlub();
 
     app.querySelectorAll('input[type="checkbox"][data-k]').forEach(function (cb) {
       cb.addEventListener('change', function () {
@@ -1511,6 +1536,9 @@
           if (!izbor) return;
           try {
             global.DB.uvoz(nalaz.tekst, izbor === 'spoji');
+            /* kopija ume da bude stara, pa se sa klubom poredi od pocetka */
+            global.Server.zaboraviRazmenu();
+            uskladiUskoro(500);
             poruka('Uvezeno.');
             ekranPodesavanja();
           } catch (err) {
@@ -1537,14 +1565,163 @@
       }).catch(function () { poruka('Provera nije uspela — proveri mrežu.'); });
     });
     app.querySelector('#brisi').addEventListener('click', function () {
-      if (!global.confirm('Brišu se SVI igrači i sva testiranja iz ovog pregledača. Nastaviti?')) return;
-      if (!global.confirm('Sigurno? Ovo se ne može vratiti bez rezervne kopije.')) return;
-      global.DB.uvoz(JSON.stringify({ igraci: [], testovi: [], podesavanja: {} }), false);
-      global.DB.obrisiTok();
+      var s = global.Server.stanje();
+      if (!global.confirm(s.prijavljen
+        ? 'Sve se briše SA OVOG TELEFONA i telefon se odjavljuje. U evidenciji kluba sve ostaje. Nastaviti?'
+        : 'Brišu se SVI igrači i sva testiranja iz ovog pregledača. Nastaviti?')) return;
+      if ((!s.prijavljen || s.ceka || s.samoOvde) && !global.confirm(s.prijavljen
+        ? 'Na telefonu ima izmena koje nisu stigle u klub i izgubiće se. Svejedno obrisati?'
+        : 'Sigurno? Ovo se ne može vratiti bez rezervne kopije.')) return;
+      global.Server.odjavi();
+      isprazniTelefon({});
       poruka('Sve obrisano.');
       ekranPodesavanja();
     });
   }
+
+  /* ---------- evidencija kluba ---------- */
+
+  function isprazniTelefon(podesavanja) {
+    global.DB.uvoz(JSON.stringify({ igraci: [], testovi: [], podesavanja: podesavanja }), false);
+    global.DB.obrisiTok();
+    global.Server.zaboraviRazmenu();
+  }
+
+  function brojem(igraca, testiranja, izmedju) {
+    return igraca + ' ' + mnozina(igraca, 'igrač', 'igrača', 'igrača') + izmedju +
+      testiranja + ' ' + mnozina(testiranja, 'testiranje', 'testiranja', 'testiranja');
+  }
+
+  /* Samo ova kartica se crta ponovo kad razmena prodje - ostatak podesavanja
+     ostaje kako jeste, a ni zapocet unos lozinke se ne brise. */
+  function nacrtajKlub() {
+    var k = app.querySelector('#klub');
+    if (!k) return;
+    var s = global.Server.stanje();
+    if (!s.prijavljen) {
+      if (k.querySelector('form')) return;
+      k.innerHTML =
+        '<h2>Evidencija kluba</h2>' +
+        '<div class="slab">' + (s.istekla ? 'Prijava je istekla. Podaci na telefonu su sačuvani, samo se prijavi ponovo.'
+          : 'Kad se prijaviš, svi treneri vide isti spisak i iste rezultate. Aplikacija i dalje radi bez mreže.') + '</div>' +
+        '<form id="prijava">' +
+        '<label for="mejl">Mejl</label>' +
+        '<input id="mejl" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required>' +
+        '<label for="lozinka">Lozinka</label>' +
+        '<input id="lozinka" type="password" autocomplete="current-password" required>' +
+        '<div class="slab greska" id="pgreska" role="alert"></div>' +
+        '<div class="dugmad puno razmak"><button class="glavno" id="pdugme">Prijavi se</button></div>' +
+        '</form>';
+      k.querySelector('#prijava').addEventListener('submit', function (e) {
+        e.preventDefault();
+        prijava(k);
+      });
+      return;
+    }
+    k.innerHTML =
+      '<h2>' + esc(s.klub || 'Evidencija kluba') + '</h2>' +
+      '<div class="slab">' + [esc(s.ime || s.mejl), s.uloga ? esc(s.uloga) : ''].filter(Boolean).join(' · ') + '</div>' +
+      '<div class="razmak">' + redRazmene(s) + '</div>' +
+      (s.samoOvde ? '<div class="slab razmak">' + s.samoOvde + ' ' + mnozina(s.samoOvde, 'igrač je', 'igrača su', 'igrača je') +
+        ' samo na ovom telefonu. Novo dete u evidenciju dodaje vlasnik.</div>' : '') +
+      '<div class="dugmad razmak"><button id="uskladi"' + (s.radi ? ' disabled' : '') + '>Uskladi sad</button>' +
+      '<button class="tiho" id="odjava">Odjavi se</button></div>';
+    k.querySelector('#uskladi').addEventListener('click', function () {
+      global.Server.uskladi().then(function () { poruka('Usklađeno.'); }, function () { /* pise u kartici */ });
+    });
+    k.querySelector('#odjava').addEventListener('click', odjava);
+  }
+
+  function redRazmene(s) {
+    if (s.radi) return 'Usklađujem…';
+    /* bez mreze je u sali obicna stvar, ne kvar */
+    if (s.nemaMreze) return esc(s.greska);
+    if (s.greska) return '<span class="greska" role="alert">' + esc(s.greska) + '</span>';
+    if (s.ceka) return s.ceka + ' ' + mnozina(s.ceka, 'izmena čeka', 'izmene čekaju', 'izmena čeka') + ' slanje.';
+    return s.poslednja ? 'Usklađeno ' + fmtDatumVreme(s.poslednja) : 'Još nije usklađeno.';
+  }
+
+  /* Telefon koji vec ima svoju evidenciju ne salje je bez pitanja. Pita se pre
+     prijave: da se pita posle, zatvorena aplikacija bi pri sledecem otvaranju
+     bila prijavljena bez odgovora. */
+  function prijava(k) {
+    var mejl = k.querySelector('#mejl').value, lozinka = k.querySelector('#lozinka').value;
+    var dugme = k.querySelector('#pdugme'), gde = k.querySelector('#pgreska');
+    var igraca = global.DB.igraci(true).length, testiranja = global.DB.testovi().length;
+    var pitanje = (igraca || testiranja) && !global.Server.stanje().klub
+      ? pitaj('Na telefonu već ima ' + brojem(igraca, testiranja, ' i '), [
+        { tekst: 'Pošalji ih u evidenciju kluba', vrednost: 'posalji', klasa: 'glavno' },
+        { tekst: 'Obriši ih i preuzmi klupsku', vrednost: 'obrisi', klasa: 'opasno' }
+      ]) : Promise.resolve('posalji');
+
+    pitanje.then(function (izbor) {
+      if (!izbor) return;
+      if (izbor === 'obrisi' && !global.confirm('Igrači i testiranja sa ovog telefona nestaju zauvek. Obrisati?')) return;
+      gde.textContent = '';
+      dugme.disabled = true;
+      dugme.textContent = 'Prijavljujem…';
+      return global.Server.prijavi(mejl, lozinka).then(function () {
+        if (izbor === 'obrisi') isprazniTelefon(global.DB.podesavanja());
+        nacrtajKlub();
+        return global.Server.uskladi().then(function () { poruka('Prijavljen si.'); }, function () { /* pise u kartici */ })
+          .then(function () { if (global.location.hash === '#/podesavanja') ekranPodesavanja(); });
+      }, function (e) {
+        gde.textContent = e.message;
+        dugme.disabled = false;
+        dugme.textContent = 'Prijavi se';
+      });
+    });
+  }
+
+  function odjava() {
+    var s = global.Server.stanje();
+    pitaj('Odjava sa ovog telefona', [
+      { tekst: 'Odjavi i obriši evidenciju sa telefona', vrednost: 'obrisi', klasa: 'glavno' },
+      { tekst: 'Samo odjavi', vrednost: 'ostavi' }
+    ]).then(function (izbor) {
+      if (!izbor) return;
+      if (izbor === 'obrisi' && (s.ceka || s.samoOvde) &&
+        !global.confirm('Na telefonu ima izmena koje nisu stigle u klub i izgubiće se. Svejedno obrisati?')) return;
+      global.Server.odjavi();
+      if (izbor === 'obrisi') isprazniTelefon(global.DB.podesavanja());
+      poruka('Odjavljeno.');
+      if (global.location.hash === '#/podesavanja') ekranPodesavanja();
+    });
+  }
+
+  /* Razmena ide sama: posle izmene, kad se vrati mreza, kad se aplikacija
+     otvori. Usred testiranja nikad - tad telefon ima jedan posao. */
+  var satRazmene = null;
+
+  function uskladiUskoro(ms) {
+    global.clearTimeout(satRazmene);
+    satRazmene = global.setTimeout(function () {
+      if (global.location.hash === '#/tok' || !global.Server.stanje().prijavljen) return;
+      global.Server.uskladi().catch(function () { /* pise u Podesavanjima */ });
+    }, ms);
+  }
+
+  global.DB.slusaj(function () {
+    var s = global.Server.stanje();
+    if (s.prijavljen && !s.radi && s.ceka) uskladiUskoro(3000);
+  });
+
+  global.Server.slusaj(function (primljeno) {
+    nacrtajKlub();
+    var s = global.Server.stanje();
+    if (s.radi) return;
+    if (s.prijavljen && s.ceka && !s.greska) uskladiUskoro(3000);   // izmenjeno dok je razmena trajala
+    var kucam = /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '');
+    if ((primljeno || s.istekla) && !kucam && !document.querySelector('.odbrojavanje') &&
+      /^#\/(igraci|testovi|igrac\/[^/]+|test\/[^/]+|izvestaj\/[^/]+)$/.test(global.location.hash)) crtaj();
+  });
+
+  global.addEventListener('online', function () { uskladiUskoro(500); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible') return;
+    var p = Date.parse(global.Server.stanje().poslednja || '') || 0;
+    if (Date.now() - p > 60000) uskladiUskoro(500);
+  });
 
   function prekidac(k, tekst, vrednost) {
     return '<label class="red" style="gap:10px;margin:12px 0">' +
@@ -1560,4 +1737,5 @@
     global.location.hash = '#/igraci';
   }
   crtaj();
+  uskladiUskoro(500);
 })(window);

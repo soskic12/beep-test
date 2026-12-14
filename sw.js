@@ -1,6 +1,6 @@
 /* Offline rad: aplikacija se drzi u kesu pregledaca, pa radi i bez mreze -
    u sali, na terenu, na iskljucenim podacima. */
-var KES = 'beep-test-v10';
+var KES = 'beep-test-v11';
 var DATOTEKE = [
   './',
   './app.css',
@@ -8,6 +8,7 @@ var DATOTEKE = [
   './js/protocol.js',
   './js/testovi.js',
   './js/data.js',
+  './js/server.js',
   './js/uporedi.js',
   './js/audio.js',
   './js/run.js',
@@ -52,7 +53,8 @@ function upisi(zahtev, odgovor) {
 
 self.addEventListener('fetch', function (e) {
   if (e.request.method !== 'GET') return;
-  if (e.request.url.indexOf('http') !== 0) return;
+  /* samo sopstvene datoteke - odgovori servera sa podacima dece ne idu u kes */
+  if (e.request.url.indexOf(self.location.origin + '/') !== 0) return;
   var navigacija = e.request.mode === 'navigate';
 
   e.respondWith(

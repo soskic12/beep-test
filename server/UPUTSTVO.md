@@ -18,7 +18,7 @@ Podešavanja se namerno **ne** dele: to je stvar uređaja, ne kluba.
 
 1. Otvori nalog na [supabase.com](https://supabase.com) (besplatan).
 2. *New project*:
-   - **Name**: `beep-test`
+   - **Name**: po klubu (kod nas `evidencija-kluba`)
    - **Database password**: izaberi i **sačuvaj ga** — kasnije se ne vidi.
    - **Region**: `Central EU (Frankfurt)` — podaci maloletnika treba da stoje
      u EU, a i najbliži je.
@@ -38,45 +38,58 @@ noviji.
 *Authentication* → *Providers* → **Email**:
 
 - **Enable email provider**: uključeno
-- **Confirm email**: isključeno za početak (dok smo samo mi) — inače svaka
-  prijava traži potvrdu iz poštanskog sandučeta
+- **Allow new users to sign up**: **isključeno** — nalog trenera pravi vlasnik
+  (*Authentication* → *Users* → *Add user*). Baza i bez toga ne pušta
+  nepoznatog do dece, ali nema razloga da se iko sa strane registruje.
+- **Confirm email**: može da ostane uključeno; kod *Add user* se označi
+  **Auto Confirm User**, pa trener ne čeka poruku
 - *Authentication* → *URL Configuration* → **Site URL**:
   `https://beep-test.baneso12.workers.dev`
 
-## 4. Ključevi — ovo mi pošalji
+## 4. Adresa i javni ključ
 
-*Project Settings* → *API*:
+*Project Settings* → *API Keys*:
 
 - **Project URL** — oblika `https://xxxxxxxx.supabase.co`
-- **anon public** ključ — dugačak niz koji počinje sa `eyJ...`
+- **Publishable key** — počinje sa `sb_publishable_`
 
-Oba smeju u kod aplikacije. **`service_role` ključ ne šalji nikome i ne stavljaj
-ga u aplikaciju** — on zaobilazi sva pravila pristupa.
+Oba stoje na vrhu `js/server.js` i smeju tu da budu: sami ne otvaraju ništa, jer
+pravila u bazi traže prijavu. **Secret key (`sb_secret_...`) ne ide nikome i
+nikad u aplikaciju** — on zaobilazi sva pravila pristupa.
 
 ## 5. Klub i treneri
 
-Ovo ide tek pošto se prvi put prijaviš kroz aplikaciju, da nalog postoji:
+Prvo nalog: *Authentication* → *Users* → *Add user* → *Create new user*. Onda:
 
 ```sql
-insert into klub (naziv) values ('ŠKK Elbraco Technoland') returning id;
+insert into klub (naziv) values ('SKU Elbraco Basketball') returning id;
 
 insert into trener (id, klub_id, ime, uloga)
 select u.id, k.id, 'Ime trenera', 'vlasnik'
 from auth.users u, klub k
 where u.email = 'tvoja@adresa.com'
-  and k.naziv = 'ŠKK Elbraco Technoland';
+  and k.naziv = 'SKU Elbraco Basketball';
 ```
 
-Svaki sledeći trener: neka se prijavi u aplikaciji, pa isti upis sa njegovom
-adresom i ulogom `'trener'`.
+Svaki sledeći trener: vlasnik mu napravi nalog, pa isti upis sa njegovom
+adresom i ulogom `'trener'`. Trener ne može sam sebe da upiše ni da promeni
+svoju ulogu.
 
 ## Kako radi sinhronizacija
 
-Telefon pamti kad je poslednji put razmenio podatke. Pri sledećem povezivanju:
+Server svakom upisu daje redni broj, a telefon pamti do kog je stigao. Pri
+sledećem povezivanju:
 
-1. **povuče** sve što je u klubu menjano od tog trenutka,
+1. **povuče** sve sa većim rednim brojem,
 2. **spoji** sa svojim — pobeđuje zapis sa novijim vremenom izmene,
-3. **pošalje** sve što je sam menjao.
+3. **pošalje** ono što server nema, pa još jednom povuče ono što je server ispravio.
+
+Redni broj, a ne vreme: testiranje urađeno bez mreže u ponedeljak i poslato u
+petak inače ne bi stiglo do trenera koji se povezao u sredu.
+
+Ide samo: posle izmene, kad se aplikacija otvori i kad se vrati mreža. Usred
+beep testa nikad. Trener ne dodaje decu i ne menja im ime, datum rođenja i pol —
+to drži i aplikacija i baza.
 
 Brisanje se ne briše nego obeležava, inače bi obrisan igrač vaskrsnuo sa
 drugog telefona pri prvoj sinhronizaciji.

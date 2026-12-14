@@ -5,7 +5,7 @@ Mobilna aplikacija za **20 m beep test (multi-stage fitness test)** za celu ekip
 pločicu igrača koji je ispao, a rezultat svakog igrača ostaje zapisan i poredi se sa ranijim
 merenjima.
 
-> Samostalna aplikacija: obične datoteke, bez koraka prevođenja, bez servera i bez zavisnosti.
+> Samostalna aplikacija: obične datoteke, bez koraka prevođenja i bez zavisnosti; server (Supabase) je po želji.
 
 ## Šta radi
 
@@ -66,7 +66,8 @@ telefona — dugme *Štampaj* daje PDF koji ide klubu ili roditelju.
 Svaki test ima svoj grafikon napretka u kartonu igrača i svoje kolone u CSV-u. Šta je koji
 test, u čemu se meri i šta je bolji rezultat stoji na jednom mestu — u `js/testovi.js`.
 
-Sve radi **offline** i bez servera. Podaci stoje u pregledaču uređaja na kom se radi test.
+Sve radi **offline**. Podaci stoje u pregledaču uređaja na kom se radi test. Ko se prijavi u
+*Podešavanjima*, deli ih sa ostalim trenerima kluba: šalju se i stižu sami kad ima mreže.
 
 ## Kako se pokreće
 

@@ -89,6 +89,9 @@ Otvara se preko servera (<code>test/ekrani.html</code>), ne preko <code>file://<
 
   function posle(ms, fn) { setTimeout(fn, ms); }
 
+  /* Upisan datum iz buducnosti jednom prodje, pa provera padne bez kvara. */
+  function zaDana(n) { return new Date(Date.now() + n * 86400000).toISOString(); }
+
   /* ---------- kopija zatecenih podataka ---------- */
 
   var KOPIJA = 'provera.kopija';
@@ -354,7 +357,7 @@ Otvara se preko servera (<code>test/ekrani.html</code>), ne preko <code>file://<
     var stari = w.DB.testovi()[0];
     var noviRez = JSON.parse(JSON.stringify(stari.rezultati));
     noviRez.forEach(function (r) { r.ukupnoDeonica += 8; r.metara = r.ukupnoDeonica * 20; });
-    w.DB.sacuvajTest({ naziv: 'Zimsko merenje', datum: '2026-12-01T10:00:00.000Z', rezultati: noviRez });   // kasniji datum: napredak
+    w.DB.sacuvajTest({ naziv: 'Zimsko merenje', datum: zaDana(1), rezultati: noviRez });   // kasniji datum: napredak
     w.location.hash = '#/igraci';
     posle(200, function () {
       w.location.hash = '#/igrac/' + soskic.id;
@@ -559,7 +562,7 @@ Otvara se preko servera (<code>test/ekrani.html</code>), ne preko <code>file://<
     w.DB.igraci().forEach(function (p) { if (p.ime.indexOf('Cvetković') >= 0) igrac = p; });
     /* drugi sprint, kasnije i sporije - da se vidi da aplikacija zna smer */
     w.DB.sacuvajTest({
-      vrsta: 'sprint-20', naziv: 'Sprint u decembru', datum: '2026-12-05T10:00:00.000Z',
+      vrsta: 'sprint-20', naziv: 'Sprint u decembru', datum: zaDana(5),
       rezultati: [{ igracId: igrac.id, ime: igrac.ime, pokusaji: [3.30], najbolji: 3.30, status: 'zavrsio' }]
     });
     w.location.hash = '#/igraci';
@@ -668,7 +671,7 @@ Otvara se preko servera (<code>test/ekrani.html</code>), ne preko <code>file://<
           /* Kao da je kopija napravljena posle svih testiranja. Proba ih pravi
              sa datumima u buducnosti, pa zapamtiKopiju() sa danasnjim danom ne
              bi pokrila poslednje testiranje - a to je ispravno ponasanje. */
-          w.DB.postavi('poslednjaKopija', '2027-01-01T00:00:00.000Z');
+          w.DB.postavi('poslednjaKopija', zaDana(30));
           w.location.hash = '#/igraci';
           posle(200, function () {
             w.location.hash = '#/testovi';

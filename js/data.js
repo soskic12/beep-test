@@ -29,9 +29,13 @@
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
   /* Svaka izmena ostavlja vreme - po njemu se pri sinhronizaciji zna koji je
-     zapis noviji. Ne koristi se za prikaz, samo za spajanje. */
+     zapis noviji. Ne koristi se za prikaz, samo za spajanje.
+     Pecat uvek ide napred: ako je prethodnu izmenu upisao telefon kome sat
+     zuri, nova bi inace izgledala starija i bila odbacena. */
   function pecat(o) {
-    o.izmenjen = new Date().toISOString();
+    var sad = Date.now();
+    var pre = Date.parse(o.izmenjen || '');
+    o.izmenjen = new Date(pre >= sad ? pre + 1 : sad).toISOString();
     return o;
   }
 
@@ -67,9 +71,13 @@
     return state;
   }
 
+  /* Ko zeli da zna da se evidencija promenila (slanje u klub). */
+  var naIzmenu = null;
+
   function save() {
     try {
       global.localStorage.setItem(KEY, JSON.stringify(state));
+      if (naIzmenu) naIzmenu();
       return true;
     } catch (e) {
       global.alert('Podaci nisu sačuvani (memorija pregledača je puna ili je privatni režim).');
@@ -200,11 +208,15 @@
       var p = igrac(r.igracId);
       if (!p || !r.vrednosti) return;
       if (imaNovijeMerenje(r.igracId, t)) return;
+      var promenjen = false;
       Object.keys(v.uIgraca).forEach(function (kljuc) {
         var vrednost = r.vrednosti[kljuc];
         if (vrednost == null || vrednost === '') return;
+        if (p[v.uIgraca[kljuc]] === String(vrednost)) return;
         p[v.uIgraca[kljuc]] = String(vrednost);
+        promenjen = true;
       });
+      if (promenjen) pecat(p);
     });
   }
 
@@ -311,16 +323,39 @@
     };
   }
 
+  /* Isti sadrzaj, bez obzira na redosled polja - baza ga ne cuva. */
+  function isto(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+    var ka = Object.keys(a), kb = Object.keys(b);
+    return ka.length === kb.length && ka.every(function (k) { return isto(a[k], b[k]); });
+  }
+
+  /* Dete obrisano na zahtev roditelja stize kao prazna oznaka, bez imena. */
+  function zaboravljen(o) { return !!o.obrisan && o.ime == null && !o.vrsta; }
+
   /* Spajanje: pobedjuje zapis sa novijim pecatom. Kod istog vremena ostaje
-     zatecen, da spajanje bude ponovljivo i ne zavisi od redosleda. */
-  function spoji(spolja) {
+     zatecen, da spajanje bude ponovljivo i ne zavisi od redosleda.
+
+     Kad zapis stize sa servera (odServera), kod istog vremena vazi njegov:
+     server ume da ispravi ono sto mu je poslato - trener ne menja ime deteta -
+     pa bi telefon inace zauvek pokazivao svoje. */
+  function spoji(spolja, odServera) {
     var s = get();
     var izvestaj = { dodato: 0, osvezeno: 0, preskoceno: 0 };
+
+    function prednost(novi, nas) {
+      var a = novi.izmenjen || '', b = nas.izmenjen || '';
+      if (a > b) return true;
+      if (!odServera) return false;
+      if (zaboravljen(novi)) return !zaboravljen(nas);
+      return a === b && !isto(novi, nas);
+    }
 
     function spojiJedno(nasi, novi) {
       for (var i = 0; i < nasi.length; i++) {
         if (nasi[i].id !== novi.id) continue;
-        if ((novi.izmenjen || '') > (nasi[i].izmenjen || '')) {
+        if (prednost(novi, nasi[i])) {
           nasi[i] = novi;
           izvestaj.osvezeno++;
         } else {
@@ -340,7 +375,7 @@
       s.testovi = spojiJedno(s.testovi, nadopuni(t));
     });
 
-    save();
+    izvestaj.sacuvano = save();
     return izvestaj;
   }
 
@@ -363,16 +398,16 @@
     if (!spoji) {
       state = {
         verzija: 1,
-        igraci: s.igraci,
-        testovi: s.testovi,
+        igraci: s.igraci.map(nadopuniIgraca),
+        testovi: s.testovi.map(nadopuni),
         podesavanja: Object.assign(clone(DEFAULT_SETTINGS), s.podesavanja || {})
       };
     } else {
       var cur = get();
       var imaIgraca = {}; cur.igraci.forEach(function (p) { imaIgraca[p.id] = true; });
-      s.igraci.forEach(function (p) { if (!imaIgraca[p.id]) cur.igraci.push(p); });
+      s.igraci.forEach(function (p) { if (!imaIgraca[p.id]) cur.igraci.push(nadopuniIgraca(p)); });
       var imaTesta = {}; cur.testovi.forEach(function (t) { imaTesta[t.id] = true; });
-      s.testovi.forEach(function (t) { if (!imaTesta[t.id]) cur.testovi.push(t); });
+      s.testovi.forEach(function (t) { if (!imaTesta[t.id]) cur.testovi.push(nadopuni(t)); });
     }
     save();
     return state;
@@ -444,6 +479,7 @@
     csv: csv,
     promene: promene,
     spoji: spoji,
+    slusaj: function (f) { naIzmenu = f; },
     nijeUKopiji: nijeUKopiji,
     zapamtiKopiju: zapamtiKopiju,
     csvTesta: csvTesta,
