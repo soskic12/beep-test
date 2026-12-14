@@ -5,7 +5,7 @@
   var P = global.Protocol;
   /* Isti broj stoji i u sw.js (KES) - provera ih uporedjuje, da se ne
      razidju. Kad se objavi izmena, podize se na oba mesta. */
-  var VERZIJA = 'v11';
+  var VERZIJA = 'v12';
   var app = document.getElementById('app');
   var trakaEl = document.getElementById('traka');
 
@@ -170,6 +170,8 @@
     { re: /^#\/igrac\/([^/]+)$/, f: ekranIgrac },
     { re: /^#\/igrac\/([^/]+)\/izmena$/, f: ekranFormaIgraca },
     { re: /^#\/novi-igrac$/, f: function () { ekranFormaIgraca(null); } },
+    { re: /^#\/papiri$/, f: ekranPapiri },
+    { re: /^#\/papiri\/([^/]+)$/, f: ekranFormaPapira },
     { re: /^#\/testovi$/, f: ekranTestovi },
     { re: /^#\/test\/([^/]+)$/, f: ekranTest },
     { re: /^#\/izvestaj\/([^/]+)$/, f: ekranIzvestaj },
@@ -236,6 +238,7 @@
         grupe.map(function (g) {
           return '<option value="' + esc(g) + '"' + (g === filterGrupa ? ' selected' : '') + '>' + esc(g) + '</option>';
         }).join('') + '</select>' : '') +
+      vezaNaPapire() +
       '<div class="razmak">' +
       (lista.length ? lista.map(kartaIgraca).join('') : prvaUputstva(svi.length)) +
       '</div>' +
@@ -362,6 +365,7 @@
       zaglavljeIgraca(p, god) +
       (p.beleska ? '<div style="margin-top:6px">' + esc(p.beleska) + '</div>' : '') +
       '</div>' +
+      karticaPapira(p) +
       (sviRez.length ? poVrstama(sviRez).map(karticaVrste).join('')
         : '<div class="prazno">Još nema odrađenih testova za ovog igrača.</div>') +
       (global.Server.trenerski() ? '' :
@@ -376,6 +380,7 @@
       ekranIgrac(id);
     });
     app.querySelector('#obrisi').addEventListener('click', function () {
+      if (global.Server.naServeru(p.id)) { obrisiSve(p, this); return; }
       var upozorenje = sviRez.length
         ? 'Igrač ima ' + sviRez.length + ' rezultat(a). Brisanjem se gubi veza sa istorijom (rezultati u testovima ostaju upisani pod imenom). Obrisati?'
         : 'Obrisati igrača?';
@@ -383,6 +388,262 @@
       global.DB.obrisiIgraca(p.id);
       poruka('Obrisano.');
       idi('#/igraci');
+    });
+  }
+
+  /* Iz evidencije kluba dete se brise samo celo: na zahtev roditelja, ili
+     najkasnije godinu dana posto ode. Ko samo prestane da trenira - arhivira se. */
+  function obrisiSve(p, dugme) {
+    if (!global.confirm('Briše se SVE o detetu ' + p.ime + ': karton, roditelj, saglasnosti i rezultati u svim testovima, ' +
+      'iz baze i sa telefona svih trenera. Ne može da se vrati. Obrisati?')) return;
+    dugme.disabled = true;
+    global.Server.zaboraviDete(p.id).then(function () {
+      poruka('Obrisano svuda.');
+      idi('#/igraci');
+    }, function (e) {
+      dugme.disabled = false;
+      global.alert('Nije obrisano. ' + e.message);
+    });
+  }
+
+  /* ---------- papiri: roditelj, saglasnosti, lekarski ---------- */
+
+  var SAGLASNOSTI = [
+    { k: 'slike', naziv: 'Slike i snimci', sme: 'smeSlika' },
+    { k: 'ime', naziv: 'Ime uz sliku', sme: 'smeIme' },
+    { k: 'elbraco', naziv: 'Elbraco prenosi', sme: 'smeElbraco' },
+    { k: 'lekarski', naziv: 'Datum lekarskog' }
+  ];
+
+  function pomeriDatum(dana, meseci) {
+    var d = new Date();
+    d.setMonth(d.getMonth() + (meseci || 0));
+    d.setDate(d.getDate() + dana);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+
+  /* Pregled za takmicenje vazi sest meseci; mesec dana ranije se opominje. */
+  function lekarski(pap) {
+    var kraj = pap && pap.lekarskiDo;
+    if (!kraj) return { red: 3, tekst: 'nema', boja: '' };
+    if (kraj < danas()) return { red: 0, tekst: 'istekao ' + fmtDatum(kraj), boja: 'crveno' };
+    if (kraj < pomeriDatum(30)) return { red: 1, tekst: 'ističe ' + fmtDatum(kraj), boja: 'zuto' };
+    return { red: 2, tekst: 'do ' + fmtDatum(kraj), boja: 'zeleno' };
+  }
+
+  function daNe(pap, s) {
+    var odgovor = pap && pap.saglasnosti[s.k];
+    if (!odgovor) return '<span class="znak">nema papira</span>';
+    if (s.sme ? pap[s.sme] : odgovor.dato) return '<span class="znak zeleno">DA</span>';
+    /* ime i prenos ne vrede bez saglasnosti za same slike */
+    return '<span class="znak crveno">NE</span>' + (odgovor.dato && !pap.ispis ? ' <span class="slab">bez slika ne važi</span>' : '');
+  }
+
+  function karticaPapira(p) {
+    var s = global.Server.stanje();
+    if (!s.klub) return '';
+    var pap = global.Server.papir(p.id);
+    var l = lekarski(pap);
+    var rod = pap && pap.roditelj;
+    var telefon = rod && rod.telefon ? rod.telefon : '';
+    return '<div class="kartica"><h2>Papiri</h2>' +
+      '<table class="tabela papiri">' +
+      SAGLASNOSTI.slice(0, 3).map(function (g) {
+        return '<tr><td>' + g.naziv + '</td><td class="broj">' + daNe(pap, g) + '</td></tr>';
+      }).join('') +
+      '<tr><td>Lekarski</td><td class="broj"><span class="znak ' + l.boja + '">' + esc(l.tekst) + '</span></td></tr>' +
+      '<tr><td>Roditelj</td><td class="broj">' + (rod ? esc(rod.ime) : '<span class="slab">nije upisan</span>') +
+      (telefon ? '<br><a href="tel:' + esc(telefon.split(',')[0].replace(/[^\d+]/g, '')) + '">' + esc(telefon) + '</a>' : '') + '</td></tr>' +
+      '</table>' +
+      (pap && pap.ispis ? '<div class="slab razmak">Otišao iz kluba ' + fmtDatum(pap.ispis) + '</div>' : '') +
+      (s.uloga === 'vlasnik' ? '<div class="dugmad puno razmak"><a class="dugme" href="#/papiri/' + esc(p.id) + '">' +
+        (pap && (rod || Object.keys(pap.saglasnosti).length) ? 'Izmeni papire' : 'Upiši papire') + '</a></div>' : '') +
+      '</div>';
+  }
+
+  function clanovi() {
+    return global.DB.igraci(false).filter(function (p) {
+      var pap = global.Server.papir(p.id);
+      return global.Server.naServeru(p.id) && !(pap && pap.ispis);
+    });
+  }
+
+  function vezaNaPapire() {
+    if (!global.Server.stanje().klub) return '';
+    var deca = clanovi(), bez = 0, uskoro = 0;
+    if (!deca.length) return '';
+    deca.forEach(function (p) {
+      var pap = global.Server.papir(p.id);
+      if (!pap || !pap.saglasnosti.slike) bez++;
+      if (lekarski(pap).red < 2) uskoro++;
+    });
+    return '<a class="kartica klik red razmak" href="#/papiri" style="color:inherit;text-decoration:none">' +
+      '<div class="rast"><b>Papiri i lekarski</b><div class="slab">' +
+      ([bez ? bez + ' bez saglasnosti' : '', uskoro ? uskoro + ' za obnovu lekarskog' : '']
+        .filter(Boolean).join(' · ') || 'sve je u redu') +
+      '</div></div><span class="slab">›</span></a>';
+  }
+
+  var prikazPapira = 'svi';
+
+  /* Pitanje pred svaku objavu: ko sme na sliku. I: kome istice lekarski. */
+  function ekranPapiri() {
+    var PRIKAZI = [
+      { k: 'svi', t: 'Sva deca', f: function () { return true; } },
+      { k: 'slika', t: 'Sme na sliku', f: function (pap) { return !!pap && pap.smeSlika; } },
+      { k: 'ne', t: 'Ne sme na sliku', f: function (pap) { return !pap || !pap.smeSlika; } },
+      { k: 'bez', t: 'Bez papira', f: function (pap) { return !pap || !pap.saglasnosti.slike; } },
+      { k: 'lekarski', t: 'Proveri lekarski', f: function (pap) { return lekarski(pap).red !== 2; } }
+    ];
+    var prikaz = PRIKAZI.filter(function (x) { return x.k === prikazPapira; })[0];
+    var grupe = global.DB.grupe();
+    var deca = clanovi().filter(function (p) {
+      return (!filterGrupa || p.grupa === filterGrupa) && prikaz.f(global.Server.papir(p.id));
+    });
+    if (prikazPapira === 'lekarski') {
+      deca.sort(function (a, b) { return lekarski(global.Server.papir(a.id)).red - lekarski(global.Server.papir(b.id)).red; });
+    }
+    var granica = pomeriDatum(0, -12);
+    var zaBrisanje = global.DB.igraci(true).filter(function (p) {
+      var pap = global.Server.papir(p.id);
+      return pap && pap.ispis && pap.ispis <= granica;
+    });
+    function kvacica(da) { return da ? '<b class="da" aria-label="da">✓</b>' : '<span class="slab" aria-label="ne">–</span>'; }
+
+    app.innerHTML =
+      '<div class="zaglavlje"><button class="tiho" id="nazad">‹ Nazad</button><h1>Papiri</h1></div>' +
+      (zaBrisanje.length && !global.Server.trenerski() ? '<div class="kartica opomena-kopija"><b>Otišli pre više od godinu dana</b>' +
+        '<div class="slab">Roditeljima je obećano da se podaci do tada obrišu.</div>' +
+        zaBrisanje.map(function (p) { return '<div style="margin-top:8px"><a href="#/igrac/' + esc(p.id) + '">' + esc(p.ime) + '</a></div>'; }).join('') +
+        '</div>' : '') +
+      '<div class="red" style="gap:12px;align-items:flex-end">' +
+      '<div class="rast"><label for="prikaz">Prikaži</label><select id="prikaz">' + PRIKAZI.map(function (x) {
+        return '<option value="' + x.k + '"' + (x === prikaz ? ' selected' : '') + '>' + x.t + '</option>';
+      }).join('') + '</select></div>' +
+      (grupe.length ? '<div class="rast"><label for="grupa">Grupa</label><select id="grupa"><option value="">sve</option>' +
+        grupe.map(function (g) {
+          return '<option value="' + esc(g) + '"' + (g === filterGrupa ? ' selected' : '') + '>' + esc(g) + '</option>';
+        }).join('') + '</select></div>' : '') +
+      '</div>' +
+      (deca.length ? '<div class="kartica razmak"><table class="tabela papiri">' +
+        '<tr><th>' + deca.length + ' ' + mnozina(deca.length, 'dete', 'deteta', 'dece') + '</th><th>Slika</th><th>Ime</th><th>Elbr.</th><th class="broj">Lekarski</th></tr>' +
+        deca.map(function (p) {
+          var pap = global.Server.papir(p.id) || {};
+          var l = lekarski(pap);
+          return '<tr><td><a href="#/igrac/' + esc(p.id) + '">' + esc(p.ime) + '</a></td>' +
+            '<td>' + kvacica(pap.smeSlika) + '</td><td>' + kvacica(pap.smeIme) + '</td><td>' + kvacica(pap.smeElbraco) + '</td>' +
+            '<td class="broj lek ' + l.boja + '">' + esc(l.tekst) + '</td></tr>';
+        }).join('') + '</table></div>' : '<div class="prazno">Nema dece za ovaj izbor.</div>');
+
+    app.querySelector('#nazad').addEventListener('click', function () { idi('#/igraci'); });
+    app.querySelector('#prikaz').addEventListener('change', function (e) { prikazPapira = e.target.value; ekranPapiri(); });
+    var g = app.querySelector('#grupa');
+    if (g) g.addEventListener('change', function (e) { filterGrupa = e.target.value; ekranPapiri(); });
+  }
+
+  var izvorPapira = 'pristupnica';   // pamti se dok se unosi gomila istih papira
+
+  function ekranFormaPapira(id) {
+    var p = global.DB.igrac(id);
+    var s = global.Server.stanje();
+    if (!p || s.uloga !== 'vlasnik') { idi('#/igraci'); return; }
+    var pap = global.Server.papir(id) || { saglasnosti: {} };
+    var rod = pap.roditelj || {};
+    var odgovori = {};
+    SAGLASNOSTI.forEach(function (g) { if (pap.saglasnosti[g.k]) odgovori[g.k] = pap.saglasnosti[g.k].dato; });
+
+    function polje(oznaka, naziv, vred, jos) {
+      return '<label for="' + oznaka + '">' + naziv + '</label><input id="' + oznaka + '" value="' + esc(vred) + '" ' + (jos || '') + '>';
+    }
+
+    app.innerHTML =
+      '<div class="zaglavlje"><button class="tiho" id="nazad">‹ Nazad</button><h1 class="skraceno">' + esc(p.ime) + '</h1></div>' +
+      '<div class="kartica"><h2>Roditelj ili staratelj</h2>' +
+      polje('rime', 'Ime i prezime', rod.ime, 'autocomplete="off"') +
+      polje('rtel', 'Telefon', rod.telefon, 'type="tel" autocomplete="off"') +
+      polje('rmejl', 'Mejl (nije obavezno)', rod.mejl, 'type="email" autocomplete="off" autocapitalize="none"') +
+      '</div>' +
+      '<div class="kartica"><h2>Saglasnost roditelja</h2>' +
+      '<div class="slab">Kako je označeno na papiru. Ako nije označeno ništa, ostavi prazno.</div>' +
+      SAGLASNOSTI.map(function (g) {
+        var ima = pap.saglasnosti[g.k];
+        return '<div class="red dane" data-k="' + g.k + '" role="group" aria-label="' + g.naziv + '"><div class="rast">' + g.naziv +
+          (ima ? '<div class="slab">od ' + fmtDatum(ima.datum) + ' · ' + esc(ima.dao) + '</div>' : '') + '</div>' +
+          '<button class="malo" type="button" data-o="1">DA</button><button class="malo" type="button" data-o="0">NE</button></div>';
+      }).join('') +
+      polje('potpis', 'Datum potpisa', '', 'type="date" max="' + danas() + '"') +
+      (Object.keys(pap.saglasnosti).length ? '<div class="slab">Treba samo ako menjaš neki odgovor. Ostali zadržavaju svoj datum.</div>' : '') +
+      '<label for="izvor">Papir</label><select id="izvor">' +
+      [['pristupnica', 'Pristupnica'], ['dopuna', 'Posebna saglasnost (strana 2)']].map(function (x) {
+        return '<option value="' + x[0] + '"' + (x[0] === izvorPapira ? ' selected' : '') + '>' + x[1] + '</option>';
+      }).join('') + '</select></div>' +
+      '<div class="kartica"><h2>Lekarski</h2>' +
+      polje('pregled', 'Datum pregleda', pap.pregled, 'type="date" max="' + danas() + '"') +
+      '<div class="slab" id="lnapomena"></div></div>' +
+      '<div class="kartica"><h2>Članstvo</h2>' +
+      polje('upis', 'Datum upisa', pap.upis, 'type="date"') +
+      polje('ispis', 'Datum odlaska iz kluba', pap.ispis, 'type="date"') +
+      '<div class="slab">Kad dete ode, podaci se brišu najkasnije posle godinu dana.</div></div>' +
+      '<div class="greska" id="fgreska" role="alert"></div>' +
+      '<div class="dugmad puno razmak"><button class="glavno" id="sacuvaj">Sačuvaj</button></div>';
+
+    function oznaci() {
+      app.querySelectorAll('.dane').forEach(function (red) {
+        var o = odgovori[red.getAttribute('data-k')];
+        red.querySelectorAll('button').forEach(function (b) {
+          var izabran = o === (b.getAttribute('data-o') === '1');
+          b.setAttribute('aria-pressed', izabran);
+        });
+      });
+      /* datum lekarskog je zdravstveni podatak - bez saglasnosti se ne cuva */
+      var sme = odgovori.lekarski === true;
+      var polje = app.querySelector('#pregled');
+      polje.disabled = !sme;
+      if (!sme) polje.value = '';
+      app.querySelector('#lnapomena').textContent = sme ? 'Samo datum. Nalaz i dijagnoza se ne upisuju.'
+        : 'Upisuje se samo kad je roditelj za „Datum lekarskog“ označio DA.';
+    }
+    oznaci();
+
+    app.querySelector('#nazad').addEventListener('click', function () { idi('#/igrac/' + id); });
+    app.querySelectorAll('.dane button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var k = b.parentNode.getAttribute('data-k'), o = b.getAttribute('data-o') === '1';
+        if (odgovori[k] === o) delete odgovori[k]; else odgovori[k] = o;   // drugi dodir skida oznaku
+        oznaci();
+      });
+    });
+
+    app.querySelector('#sacuvaj').addEventListener('click', function () {
+      var dugme = this, gde = app.querySelector('#fgreska');
+      var novih = SAGLASNOSTI.some(function (g) {
+        var pre = pap.saglasnosti[g.k] ? pap.saglasnosti[g.k].dato : undefined;
+        return odgovori[g.k] !== undefined && odgovori[g.k] !== pre;
+      });
+      gde.textContent = !novih ? ''
+        : !vrednost('#rime') ? 'Upiši ime roditelja koji je potpisao.'
+          : !vrednost('#potpis') ? 'Upiši datum sa papira.' : '';
+      if (gde.textContent) return;
+      izvorPapira = vrednost('#izvor');
+      var saglasnosti = {};
+      SAGLASNOSTI.forEach(function (g) { saglasnosti[g.k] = odgovori[g.k] === undefined ? null : odgovori[g.k]; });
+      var ispis = vrednost('#ispis');
+      dugme.disabled = true;
+      dugme.textContent = 'Čuvam…';
+      global.Server.upisiPapir(id, {
+        roditelj: { ime: vrednost('#rime'), telefon: vrednost('#rtel'), mejl: vrednost('#rmejl') },
+        saglasnosti: saglasnosti, datum: vrednost('#potpis'), izvor: izvorPapira,
+        pregled: vrednost('#pregled'), upis: vrednost('#upis'), ispis: ispis
+      }).then(function () {
+        if (ispis && !p.arhiviran) global.DB.arhivirajIgraca(id, true);
+        poruka('Papiri su upisani.');
+        if (global.location.hash === '#/papiri/' + id) idi('#/igrac/' + id);
+      }, function (e) {
+        /* papiri idu pravo u bazu, pa bez mreze ostaje popunjen obrazac */
+        gde.textContent = e.vrsta === 'mreza' ? 'Nije sačuvano: nema veze sa serverom. Ostani na ovom ekranu i probaj ponovo.' : 'Nije sačuvano. ' + e.message;
+        dugme.disabled = false;
+        dugme.textContent = 'Sačuvaj';
+      });
     });
   }
 
@@ -1713,7 +1974,7 @@
     if (s.prijavljen && s.ceka && !s.greska) uskladiUskoro(3000);   // izmenjeno dok je razmena trajala
     var kucam = /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '');
     if ((primljeno || s.istekla) && !kucam && !document.querySelector('.odbrojavanje') &&
-      /^#\/(igraci|testovi|igrac\/[^/]+|test\/[^/]+|izvestaj\/[^/]+)$/.test(global.location.hash)) crtaj();
+      /^#\/(igraci|papiri|testovi|igrac\/[^/]+|test\/[^/]+|izvestaj\/[^/]+)$/.test(global.location.hash)) crtaj();
   });
 
   global.addEventListener('online', function () { uskladiUskoro(500); });

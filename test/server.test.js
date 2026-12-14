@@ -11,7 +11,7 @@ function napraviServer() {
   const s = {
     redni: 0, igrac: {}, testiranje: {}, poziva: [], mreza: true,
     nalozi: { 'v@x': { uloga: 'vlasnik', ime: 'Vlasnik' }, 't@x': { uloga: 'trener', ime: 'Trener' }, 'n@x': null },
-    klubId: 'k1', dozvole: {}, broj: 0, pre: null
+    klubId: 'k1', dozvole: {}, broj: 0, pre: null, papiri: {}
   };
   function dozvola(mejl) {
     const n = ++s.broj;
@@ -66,6 +66,22 @@ function napraviServer() {
     if (put.endsWith('sinh_upisi')) {
       try { telo.zapisi.forEach((z) => upisi(telo.tabela, z, n.uloga)); } catch (e) { return odgovor(400, { message: e.message }); }
       return odgovor(200, telo.zapisi.length);
+    }
+    if (put.endsWith('sinh_papiri')) {
+      return odgovor(200, Object.keys(s.igrac).filter((id) => !s.igrac[id].podaci.obrisan).sort()
+        .map((id) => Object.assign({ id, saglasnosti: {} }, s.papiri[id])));
+    }
+    if (put.endsWith('upisi_papir')) {
+      if (n.uloga !== 'vlasnik') return odgovor(400, { message: 'papire upisuje samo vlasnik evidencije' });
+      if (!s.igrac[telo.dete]) return odgovor(400, { message: 'deteta nema u evidenciji' });
+      s.papiri[telo.dete] = { roditelj: telo.papir.roditelj, smeSlika: telo.papir.saglasnosti.slike === true };
+      return odgovor(204, null);
+    }
+    if (put.endsWith('zaboravi_dete')) {
+      const sad = new Date().toISOString();
+      s.igrac[telo.dete] = { redni: ++s.redni, izmenjen: sad, podaci: { id: telo.dete, obrisan: true, izmenjen: sad } };
+      delete s.papiri[telo.dete];
+      return odgovor(204, null);
     }
     return odgovor(404, { message: 'nema' });
   };
@@ -305,4 +321,71 @@ test('izmerena visina se vodi kao izmena kartona', async () => {
   b.DB.sacuvajTest({ vrsta: 'mere', datum: '2026-12-01T10:00:00.000Z', rezultati: [{ igracId: p.id, ime: 'A', vrednosti: { visina: 151 } }] });
   await b.Server.uskladi(); await a.Server.uskladi();
   assert.strictEqual(a.DB.igrac(p.id).visina, '151');
+});
+
+const papir = { roditelj: { ime: 'Mama', telefon: '064' }, saglasnosti: { slike: true } };
+
+test('papiri koje upiše vlasnik stignu treneru i ostanu mu i bez mreže', async () => {
+  const s = napraviServer();
+  const a = await prijavljen(s, 'v@x'), b = await prijavljen(s, 't@x');
+  const p = a.DB.dodajIgraca({ ime: 'A' });
+  await a.Server.upisiPapir(p.id, papir);
+  assert.strictEqual(a.Server.papir(p.id).smeSlika, true, 'dete upisano malopre prvo stigne u bazu');
+  assert.ok(await b.Server.uskladi() > 0, 'novi papiri se broje kao nešto što treba prikazati');
+  s.mreza = false;
+  const bezMreze = napraviTelefon(s, b.memorija);
+  assert.strictEqual(bezMreze.Server.papir(p.id).roditelj.ime, 'Mama');
+  s.mreza = true;
+  assert.strictEqual(await b.Server.uskladi(), 0, 'isti papiri nisu novost');
+});
+
+test('papir za dete dodato dok je razmena trajala', async () => {
+  const s = napraviServer();
+  const a = await prijavljen(s, 'v@x');
+  await a.Server.uskladi();
+  let p = null;
+  const pravi = s.fetch;
+  let upis = null;
+  s.fetch = async (u, o) => {
+    if (u.endsWith('sinh_papiri') && !p) { p = a.DB.dodajIgraca({ ime: 'Novo' }); upis = a.Server.upisiPapir(p.id, papir); }
+    return pravi(u, o);
+  };
+  await a.Server.uskladi();
+  await upis;
+  assert.strictEqual(s.papiri[p.id].smeSlika, true);
+});
+
+test('odbijen papir javlja razlog, a razmena posle toga radi', async () => {
+  const s = napraviServer();
+  const a = await prijavljen(s, 'v@x'), b = await prijavljen(s, 't@x');
+  const p = a.DB.dodajIgraca({ ime: 'A' });
+  await a.Server.uskladi(); await b.Server.uskladi();
+  await assert.rejects(b.Server.upisiPapir(p.id, papir), /samo vlasnik/);
+  await b.Server.uskladi();
+  assert.strictEqual(b.Server.stanje().greska, '');
+});
+
+test('brisanje deteta odnosi i papire, sa svih telefona', async () => {
+  const s = napraviServer();
+  const a = await prijavljen(s, 'v@x'), b = await prijavljen(s, 't@x');
+  const p = a.DB.dodajIgraca({ ime: 'Za brisanje' });
+  await a.Server.upisiPapir(p.id, papir);
+  await b.Server.uskladi();
+  await a.Server.zaboraviDete(p.id);
+  await b.Server.uskladi();
+  [a, b].forEach((t) => {
+    const sve = JSON.stringify(t.memorija);
+    assert.ok(!sve.includes('Za brisanje') && !sve.includes('Mama'), sve);
+  });
+});
+
+test('pražnjenje telefona briše i papire', async () => {
+  const s = napraviServer();
+  const a = await prijavljen(s, 'v@x');
+  const p = a.DB.dodajIgraca({ ime: 'A' });
+  await a.Server.upisiPapir(p.id, papir);
+  a.Server.odjavi();
+  a.Server.zaboraviRazmenu();
+  assert.strictEqual(a.Server.papir(p.id), null);
+  assert.ok(!a.memorija['beeptest.papiri.v1']);
 });

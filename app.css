@@ -303,12 +303,25 @@ body.trci { overflow: hidden; }
 /* pred nastavak se kroz brojac vide plocice i prima se dodir */
 .odbrojavanje.nastavak { background: rgba(0, 0, 0, .45); pointer-events: none; }
 
+/* DA i NE kao na papiru; izabran odgovor je popunjen */
+.dane { padding: 8px 0; border-bottom: 1px solid var(--ivica); }
+.dane button { min-width: 52px; min-height: 44px; }
+.dane button[aria-pressed="true"] { color: #fff; background: var(--glavna); border-color: var(--glavna); }
+.dane button[data-o="0"][aria-pressed="true"] { background: var(--opasnost); border-color: var(--opasnost); }
+
 /* ---------- tabele i grafikon ---------- */
 
 .tabela { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .tabela th, .tabela td { padding: 8px 6px; text-align: left; border-bottom: 1px solid var(--ivica); }
 .tabela th { font-size: .75rem; text-transform: uppercase; letter-spacing: .03em; color: var(--tekst-slab); }
 .tabela td.broj, .tabela th.broj { text-align: right; font-variant-numeric: tabular-nums; }
+/* spisak papira: kvacice stoje u sredini, lekarski nosi boju */
+.papiri .da { color: var(--glavna); }
+.papiri th:not(:first-child):not(.broj), .papiri td:not(:first-child):not(.broj) { text-align: center; }
+.papiri .lek { font-size: var(--f-xs); }
+.papiri .lek.crveno { color: var(--opasnost); font-weight: 700; }
+.papiri .lek.zuto { font-weight: 700; }
+
 .uvijeno { overflow-x: auto; -webkit-overflow-scrolling: touch; position: relative; }
 /* znak da tabela ima jos kolona udesno */
 .uvijeno::after {

@@ -13,11 +13,13 @@
 
   var NALOG_KEY = 'beeptest.nalog.v1';
   var SINH_KEY = 'beeptest.sinh.v1';
+  var PAPIRI_KEY = 'beeptest.papiri.v1';
   var ODJEDNOM = 100;       // zapisa u jednom slanju
   var STRPLJENJE = 20000;   // ms, posle toga se smatra da mreze nema
 
   var nalog = null;         // { pristup, osvezenje, istice, mejl }
   var sinh = null;          // dokle je stiglo i sta server vec ima
+  var papiri = {};          // oznaka deteta -> roditelj, saglasnosti, lekarski
   var uToku = null;         // obecanje razmene koja traje
   var greska = '';
   var nemaMreze = false;
@@ -49,6 +51,7 @@
   function ucitaj() {
     nalog = citaj(NALOG_KEY);
     sinh = citaj(SINH_KEY) || praznaSinh();
+    papiri = citaj(PAPIRI_KEY) || {};
   }
 
   function obavesti(primljeno) { if (javi) javi(primljeno || 0); }
@@ -161,7 +164,9 @@
      pocetka, inace bi server mislio da telefon vec sve ima. */
   function zaboraviRazmenu() {
     sinh = praznaSinh();
+    papiri = {};
     pisi(SINH_KEY, null);
+    pisi(PAPIRI_KEY, null);
     obavesti();
   }
 
@@ -239,6 +244,43 @@
     });
   }
 
+  /* Papiri stizu celi svaki put - malo ih je, a telefon ih samo prikazuje:
+     upisuju se pravo u bazu, pa nema sta da se spaja. Vraca da li ima novog. */
+  function povuciPapire() {
+    var moja = sinh;
+    return pozovi('sinh_papiri', {}).then(function (lista) {
+      jos(moja);
+      var novi = {};
+      (lista || []).forEach(function (p) { novi[p.id] = p; });
+      var isto = JSON.stringify(novi) === JSON.stringify(papiri);
+      papiri = novi;
+      pisi(PAPIRI_KEY, papiri);
+      return isto ? 0 : 1;
+    });
+  }
+
+  function naServeru(id) { return !!sinh.znano.igrac[id]; }
+
+  /* Dete upisano malopre mozda jos nije stiglo u bazu: prvo se usklađuje, a
+     ako je razmena vec bila u toku i nije ga zahvatila, jos jednom. */
+  function saDetetom(id) {
+    return uskladi().then(function () { return naServeru(id) ? 0 : uskladi(); });
+  }
+
+  function upisiPapir(id, papir) {
+    return saDetetom(id)
+      .then(function () { return pozovi('upisi_papir', { dete: id, papir: papir }); })
+      .then(povuciPapire)
+      .then(function () { obavesti(1); });
+  }
+
+  /* Brise sve o detetu iz baze, a razmena ga onda obrise i sa telefona. */
+  function zaboraviDete(id) {
+    return saDetetom(id)
+      .then(function () { return pozovi('zaboravi_dete', { dete: id }); })
+      .then(uskladi);
+  }
+
   /* Prvo se povuce, pa posalje, pa jos jednom povuce ono sto je server pri
      upisu ispravio. Dva poziva u isto vreme dele istu razmenu. */
   function uskladi() {
@@ -253,7 +295,8 @@
         .then(function () { return posaljiTabelu('testiranje', ceka.testiranje); })
         .then(function () { return povuci(0); })
         .then(function (n2) { primljeno += n2; });
-    }).then(function () {
+    }).then(povuciPapire).then(function (novo) {
+      primljeno += novo;
       sinh.poslednja = new Date().toISOString();
       pisi(SINH_KEY, sinh);
       greska = '';
@@ -300,6 +343,10 @@
        prijava istekne - trenerov telefon time ne postaje vlasnicki. */
     trenerski: function () { return sinh.uloga === 'trener'; },
     zaboraviRazmenu: zaboraviRazmenu,
+    papir: function (id) { return papiri[id] || null; },
+    naServeru: naServeru,
+    upisiPapir: upisiPapir,
+    zaboraviDete: zaboraviDete,
     slusaj: function (f) { javi = f; }
   };
 })(window);

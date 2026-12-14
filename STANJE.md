@@ -4,7 +4,7 @@ Zapisano **10. oktobra 2026.**, dopunjeno **14. decembra 2026.** Ovaj dokument p
 radni računar, zna tačno dokle se stiglo, šta je odlučeno i zašto — jer se
 odluke ne vide iz koda.
 
-Verzija aplikacije: **v11** · 123 provere u Node-u, 111 u pregledaču, sve
+Verzija aplikacije: **v12** · 128 provera u Node-u, 111 u pregledaču, sve
 prolaze.
 
 ## Gde sve postoji
@@ -41,7 +41,7 @@ Testiranje cele ekipe na jednom telefonu, offline, uz evidenciju kroz sezone.
 Beep test ima svoj ekran testiranja (sat, signali, pločice po igraču). Ostali
 se unose posle merenja, sa štopericom u telefonu za one na vreme.
 
-**Ekrani:** Igrači · Novi test (spisak po grupama) · priprema beep testa ·
+**Ekrani:** Igrači · Papiri · Novi test (spisak po grupama) · priprema beep testa ·
 testiranje · rezultati pre čuvanja · Testovi · jedno testiranje · izveštaj ·
 karton igrača · unos rezultata · Podešavanja.
 
@@ -108,8 +108,9 @@ Redom kojim su se pojavili — korisno jer pokazuje gde ova vrsta aplikacije pec
 
 **1. Zajednička evidencija.** Prijava i razmena rade (`js/server.js`, kartica na
 vrhu Podešavanja), kako — piše u [`server/UPUTSTVO.md`](server/UPUTSTVO.md).
-Sledeće: ekran za saglasnosti roditelja i datum lekarskog. Te tabele i pravila
-su u klupskom projektu (`sku elbraco basketball/evidencija/`), ne ovde.
+Od v12 tu su i papiri: roditelj, saglasnosti i datum lekarskog (upisuje samo
+vlasnik, pravo u bazu). Te tabele, funkcije i pravila su u klupskom projektu
+(`sku elbraco basketball/evidencija/`), ne ovde; bez njih razmena ne radi.
 
 **2. Norme.** Izvori koji stvarno postoje popisani su u [README](README.md).
 Za beep test su primenljivi (protokol ne zavisi od opreme); za sprint i skok
@@ -133,7 +134,7 @@ pravilu starije. Povratak je jedna naredba i ne traži ništa osim Node-a:
 ```bash
 git clone https://github.com/soskic12/beep-test.git
 cd beep-test
-node --test test/*.test.js      # mora: 123 provere, 0 padova
+node --test test/*.test.js      # mora: 128 provera, 0 padova
 ```
 
 Ako sve prolazi, povratak je uspeo — nema šta drugo da se podešava, nema
@@ -155,7 +156,7 @@ nego samo *Podešavanja → Izvoz (JSON)*.
 ## Kako se radi na projektu
 
 ```bash
-node --test test/*.test.js          # 123 provere, bez ijedne zavisnosti
+node --test test/*.test.js          # 128 provera, bez ijedne zavisnosti
 python -m http.server 8765          # pa http://localhost:8765/
 #                                     i http://localhost:8765/test/ekrani.html
 ```
