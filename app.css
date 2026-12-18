@@ -179,7 +179,9 @@ input[type="checkbox"] { width: auto; min-height: 0; }
 /* izvestaj - i na ekranu i na papiru */
 .tabela td.bolje { color: var(--glavna); font-weight: 700; }
 .tabela td.slabije { color: var(--opasnost); }
+.tabela.knjiga th, .tabela.knjiga td { font-size: 13px; vertical-align: top; }
 @media print {
+  .tabela.knjiga th, .tabela.knjiga td { font-size: 9pt; padding: 3px 4px; }
   .traka, .bez-stampe, .poruka { display: none !important; }
   body, .kartica { background: #fff; color: #000; box-shadow: none; }
   #app { padding: 0; max-width: none; }

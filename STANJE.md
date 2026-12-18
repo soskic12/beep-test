@@ -1,10 +1,10 @@
 # Stanje projekta
 
-Zapisano **10. oktobra 2026.**, dopunjeno **14. decembra 2026.** Ovaj dokument postoji zato da se, ako se izgubi
+Zapisano **10. oktobra 2026.**, dopunjeno **18. decembra 2026.** Ovaj dokument postoji zato da se, ako se izgubi
 radni računar, zna tačno dokle se stiglo, šta je odlučeno i zašto — jer se
 odluke ne vide iz koda.
 
-Verzija aplikacije: **v12** · 128 provera u Node-u, 111 u pregledaču, sve
+Verzija aplikacije: **v13** · 130 provera u Node-u, 111 u pregledaču, sve
 prolaze.
 
 ## Gde sve postoji
@@ -109,7 +109,10 @@ Redom kojim su se pojavili — korisno jer pokazuje gde ova vrsta aplikacije pec
 **1. Zajednička evidencija.** Prijava i razmena rade (`js/server.js`, kartica na
 vrhu Podešavanja), kako — piše u [`server/UPUTSTVO.md`](server/UPUTSTVO.md).
 Od v12 tu su i papiri: roditelj, saglasnosti i datum lekarskog (upisuje samo
-vlasnik, pravo u bazu). Te tabele, funkcije i pravila su u klupskom projektu
+vlasnik, pravo u bazu). Od v13 vlasnik uvozi spisak dece iz Excela (Papiri →
+Uvoz spiska), svakoj porodici šalje lični link (SMS, Viber ili kopija poruke),
+vidi ko je popunio i štampa knjigu članova; roditelj popunjava na sajtu kluba
+(`/roditelji`). Linkovi i knjiga se nikad ne čuvaju na telefonu. Te tabele, funkcije i pravila su u klupskom projektu
 (`sku elbraco basketball/evidencija/`), ne ovde; bez njih razmena ne radi.
 
 **2. Norme.** Izvori koji stvarno postoje popisani su u [README](README.md).
@@ -134,7 +137,7 @@ pravilu starije. Povratak je jedna naredba i ne traži ništa osim Node-a:
 ```bash
 git clone https://github.com/soskic12/beep-test.git
 cd beep-test
-node --test test/*.test.js      # mora: 128 provera, 0 padova
+node --test test/*.test.js      # mora: 130 provera, 0 padova
 ```
 
 Ako sve prolazi, povratak je uspeo — nema šta drugo da se podešava, nema
@@ -156,7 +159,7 @@ nego samo *Podešavanja → Izvoz (JSON)*.
 ## Kako se radi na projektu
 
 ```bash
-node --test test/*.test.js          # 128 provera, bez ijedne zavisnosti
+node --test test/*.test.js          # 130 provera, bez ijedne zavisnosti
 python -m http.server 8765          # pa http://localhost:8765/
 #                                     i http://localhost:8765/test/ekrani.html
 ```

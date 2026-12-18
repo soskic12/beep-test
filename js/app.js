@@ -5,7 +5,7 @@
   var P = global.Protocol;
   /* Isti broj stoji i u sw.js (KES) - provera ih uporedjuje, da se ne
      razidju. Kad se objavi izmena, podize se na oba mesta. */
-  var VERZIJA = 'v12';
+  var VERZIJA = 'v13';
   var app = document.getElementById('app');
   var trakaEl = document.getElementById('traka');
 
@@ -172,6 +172,9 @@
     { re: /^#\/novi-igrac$/, f: function () { ekranFormaIgraca(null); } },
     { re: /^#\/papiri$/, f: ekranPapiri },
     { re: /^#\/papiri\/([^/]+)$/, f: ekranFormaPapira },
+    { re: /^#\/linkovi$/, f: ekranLinkovi },
+    { re: /^#\/uvoz-spiska$/, f: ekranUvozSpiska },
+    { re: /^#\/knjiga$/, f: ekranKnjiga },
     { re: /^#\/testovi$/, f: ekranTestovi },
     { re: /^#\/test\/([^/]+)$/, f: ekranTest },
     { re: /^#\/izvestaj\/([^/]+)$/, f: ekranIzvestaj },
@@ -453,7 +456,11 @@
       }).join('') +
       '<tr><td>Lekarski</td><td class="broj"><span class="znak ' + l.boja + '">' + esc(l.tekst) + '</span></td></tr>' +
       '<tr><td>Roditelj</td><td class="broj">' + (rod ? esc(rod.ime) : '<span class="slab">nije upisan</span>') +
-      (telefon ? '<br><a href="tel:' + esc(telefon.split(',')[0].replace(/[^\d+]/g, '')) + '">' + esc(telefon) + '</a>' : '') + '</td></tr>' +
+      (telefon ? '<br><a href="tel:' + esc(telefon.split(',')[0].replace(/[^\d+]/g, '')) + '">' + esc(telefon) + '</a>' : '') +
+      (rod && rod.telefon2 ? '<br><a href="tel:' + esc(rod.telefon2.replace(/[^\d+]/g, '')) + '">' + esc(rod.telefon2) + '</a>' : '') + '</td></tr>' +
+      '<tr><td>List „Upis u klub“</td><td class="broj">' + (pap && pap.list ? '<span class="znak zeleno">' + fmtDatum(pap.list) + '</span>'
+        : '<span class="znak">nije predat</span>') + '</td></tr>' +
+      (s.uloga === 'vlasnik' && rod ? '<tr><td>Link roditelja</td><td class="broj">' + stanjeLinka(pap.link) + '</td></tr>' : '') +
       '</table>' +
       (pap && pap.ispis ? '<div class="slab razmak">Otišao iz kluba ' + fmtDatum(pap.ispis) + '</div>' : '') +
       (s.uloga === 'vlasnik' ? '<div class="dugmad puno razmak"><a class="dugme" href="#/papiri/' + esc(p.id) + '">' +
@@ -493,9 +500,12 @@
       { k: 'slika', t: 'Sme na sliku', f: function (pap) { return !!pap && pap.smeSlika; } },
       { k: 'ne', t: 'Ne sme na sliku', f: function (pap) { return !pap || !pap.smeSlika; } },
       { k: 'bez', t: 'Bez papira', f: function (pap) { return !pap || !pap.saglasnosti.slike; } },
-      { k: 'lekarski', t: 'Proveri lekarski', f: function (pap) { return lekarski(pap).red !== 2; } }
-    ];
-    var prikaz = PRIKAZI.filter(function (x) { return x.k === prikazPapira; })[0];
+      { k: 'lekarski', t: 'Proveri lekarski', f: function (pap) { return lekarski(pap).red !== 2; } },
+      { k: 'list', t: 'Nije predat list', f: function (pap) { return !pap || !pap.list; } }
+    ].concat(global.Server.stanje().uloga === 'vlasnik' ? [
+      { k: 'link', t: 'Roditelj nije popunio link', f: function (pap) { return !pap || !pap.link || !pap.link.popunjen; } }
+    ] : []);
+    var prikaz = PRIKAZI.filter(function (x) { return x.k === prikazPapira; })[0] || PRIKAZI[0];
     var grupe = global.DB.grupe();
     var deca = clanovi().filter(function (p) {
       return (!filterGrupa || p.grupa === filterGrupa) && prikaz.f(global.Server.papir(p.id));
@@ -512,6 +522,7 @@
 
     app.innerHTML =
       '<div class="zaglavlje"><button class="tiho" id="nazad">‹ Nazad</button><h1>Papiri</h1></div>' +
+      karticaLinkova() +
       (zaBrisanje.length && !global.Server.trenerski() ? '<div class="kartica opomena-kopija"><b>Otišli pre više od godinu dana</b>' +
         '<div class="slab">Roditeljima je obećano da se podaci do tada obrišu.</div>' +
         zaBrisanje.map(function (p) { return '<div style="margin-top:8px"><a href="#/igrac/' + esc(p.id) + '">' + esc(p.ime) + '</a></div>'; }).join('') +
@@ -526,12 +537,13 @@
         }).join('') + '</select></div>' : '') +
       '</div>' +
       (deca.length ? '<div class="kartica razmak"><table class="tabela papiri">' +
-        '<tr><th>' + deca.length + ' ' + mnozina(deca.length, 'dete', 'deteta', 'dece') + '</th><th>Slika</th><th>Ime</th><th>Elbr.</th><th class="broj">Lekarski</th></tr>' +
+        '<tr><th>' + deca.length + ' ' + mnozina(deca.length, 'dete', 'deteta', 'dece') + '</th><th>Slika</th><th>Ime</th><th>Elbr.</th><th>List</th><th class="broj">Lekarski</th></tr>' +
         deca.map(function (p) {
           var pap = global.Server.papir(p.id) || {};
           var l = lekarski(pap);
           return '<tr><td><a href="#/igrac/' + esc(p.id) + '">' + esc(p.ime) + '</a></td>' +
             '<td>' + kvacica(pap.smeSlika) + '</td><td>' + kvacica(pap.smeIme) + '</td><td>' + kvacica(pap.smeElbraco) + '</td>' +
+            '<td>' + kvacica(!!pap.list) + '</td>' +
             '<td class="broj lek ' + l.boja + '">' + esc(l.tekst) + '</td></tr>';
         }).join('') + '</table></div>' : '<div class="prazno">Nema dece za ovaj izbor.</div>');
 
@@ -561,6 +573,7 @@
       '<div class="kartica"><h2>Roditelj ili staratelj</h2>' +
       polje('rime', 'Ime i prezime', rod.ime, 'autocomplete="off"') +
       polje('rtel', 'Telefon', rod.telefon, 'type="tel" autocomplete="off"') +
+      polje('rtel2', 'Drugi telefon, za hitne slučajeve', rod.telefon2, 'type="tel" autocomplete="off"') +
       polje('rmejl', 'Mejl (nije obavezno)', rod.mejl, 'type="email" autocomplete="off" autocapitalize="none"') +
       '</div>' +
       '<div class="kartica"><h2>Saglasnost roditelja</h2>' +
@@ -568,7 +581,7 @@
       SAGLASNOSTI.map(function (g) {
         var ima = pap.saglasnosti[g.k];
         return '<div class="red dane" data-k="' + g.k + '" role="group" aria-label="' + g.naziv + '"><div class="rast">' + g.naziv +
-          (ima ? '<div class="slab">od ' + fmtDatum(ima.datum) + ' · ' + esc(ima.dao) + '</div>' : '') + '</div>' +
+          (ima ? '<div class="slab">od ' + fmtDatum(ima.datum) + ' · ' + esc(ima.dao) + (ima.izvor === 'link' ? ' (na linku)' : '') + '</div>' : '') + '</div>' +
           '<button class="malo" type="button" data-o="1">DA</button><button class="malo" type="button" data-o="0">NE</button></div>';
       }).join('') +
       polje('potpis', 'Datum potpisa', '', 'type="date" max="' + danas() + '"') +
@@ -581,6 +594,7 @@
       polje('pregled', 'Datum pregleda', pap.pregled, 'type="date" max="' + danas() + '"') +
       '<div class="slab" id="lnapomena"></div></div>' +
       '<div class="kartica"><h2>Članstvo</h2>' +
+      polje('list', 'List „Upis u klub“ potpisan (datum sa lista)', pap.list, 'type="date" max="' + danas() + '"') +
       polje('upis', 'Datum upisa', pap.upis, 'type="date"') +
       polje('ispis', 'Datum odlaska iz kluba', pap.ispis, 'type="date"') +
       '<div class="slab">Kad dete ode, podaci se brišu najkasnije posle godinu dana.</div></div>' +
@@ -631,9 +645,9 @@
       dugme.disabled = true;
       dugme.textContent = 'Čuvam…';
       global.Server.upisiPapir(id, {
-        roditelj: { ime: vrednost('#rime'), telefon: vrednost('#rtel'), mejl: vrednost('#rmejl') },
+        roditelj: { ime: vrednost('#rime'), telefon: vrednost('#rtel'), telefon2: vrednost('#rtel2'), mejl: vrednost('#rmejl') },
         saglasnosti: saglasnosti, datum: vrednost('#potpis'), izvor: izvorPapira,
-        pregled: vrednost('#pregled'), upis: vrednost('#upis'), ispis: ispis
+        pregled: vrednost('#pregled'), upis: vrednost('#upis'), ispis: ispis, list: vrednost('#list')
       }).then(function () {
         if (ispis && !p.arhiviran) global.DB.arhivirajIgraca(id, true);
         poruka('Papiri su upisani.');
@@ -644,6 +658,300 @@
         dugme.disabled = false;
         dugme.textContent = 'Sačuvaj';
       });
+    });
+  }
+
+  /* ---------- licni link za roditelje ----------
+
+     Umesto papira koji se jure: svaka porodica dobija jedan link, na kom
+     roditelj upise podatke za knjigu clanova i odgovori na saglasnosti
+     (stranica je na sajtu kluba, elbracobasketball.com/roditelji). Na papiru
+     ostaje samo list „Upis u klub“ sa potpisima deteta i roditelja.
+     Link vidi i salje samo vlasnik, sa svog telefona: roditelji znaju njegov
+     broj, pa poruka ne lici na prevaru, a slanje nista ne kosta. */
+
+  var SAJT_RODITELJI = 'https://elbracobasketball.com/roditelji#';
+
+  function stanjeLinka(l) {
+    if (!l) return '<span class="znak">nema linka</span>';
+    if (l.popunjen) return '<span class="znak zeleno">popunio ' + fmtDatum(l.popunjen) + '</span>';
+    if (l.otvoren) return '<span class="znak zuto">otvorio, nije sačuvao</span>';
+    if (l.poslat) return '<span class="znak">poslato ' + fmtDatum(l.poslat) + '</span>';
+    return '<span class="znak crveno">nije poslato</span>';
+  }
+
+  /* Na vrhu Papira: koliko je porodica stiglo da popuni. */
+  function karticaLinkova() {
+    if (global.Server.stanje().uloga !== 'vlasnik') return '';
+    var deca = clanovi(), popunjeno = 0, poslato = 0;
+    deca.forEach(function (p) {
+      var l = (global.Server.papir(p.id) || {}).link;
+      if (l && l.popunjen) popunjeno++;
+      else if (l && (l.poslat || l.otvoren)) poslato++;
+    });
+    return '<div class="kartica"><h2>Roditelji na linku</h2>' +
+      (deca.length ? '<div class="slab">' + popunjeno + ' od ' + deca.length + ' ' + mnozina(deca.length, 'deteta', 'deteta', 'dece') + ' popunjeno' +
+        (poslato ? ' · ' + poslato + ' čeka odgovor' : '') + '</div>'
+        : '<div class="slab">Još nema dece u bazi. Kreni od uvoza spiska.</div>') +
+      '<div class="dugmad puno razmak"><a class="dugme glavno" href="#/linkovi">Linkovi za roditelje</a>' +
+      '<a class="dugme" href="#/knjiga">Knjiga članova</a></div></div>';
+  }
+
+  /* Broj za sms: link: 064 123 4567 -> +381641234567 */
+  function brojZaPoruku(tel) {
+    var c = String(tel || '').replace(/[^\d+]/g, '');
+    if (c.indexOf('00') === 0) return '+' + c.slice(2);
+    if (c.charAt(0) === '0') return '+381' + c.slice(1);
+    return c;
+  }
+
+  function tekstPoruke(l) {
+    var ime = global.Server.stanje().ime || 'trener';
+    var deca = (l.deca || []).map(function (x) { return String(x).trim().split(/\s+/)[0]; });
+    var ko = deca.length > 1 ? deca.slice(0, -1).join(', ') + ' i ' + deca[deca.length - 1] : (deca[0] || '');
+    /* imena se ne menjaju po padezima („za Luku“), pa stoje u svom redu */
+    return 'Dobar dan, ovde ' + ime + ' iz SKU Elbraco Basketball. Klub prelazi sa papira na telefon: ' +
+      'podatke za evidenciju i saglasnosti za slike sada popunjavate na ovom linku, za nekoliko minuta.\n' +
+      (ko ? (deca.length > 1 ? 'Deca: ' : 'Dete: ') + ko + '\n' : '') +
+      SAJT_RODITELJI + l.kljuc + '\n' +
+      'Link je samo za vašu porodicu, ne prosleđujte ga. Na isti link se vraćate kad god hoćete nešto da promenite.';
+  }
+
+  var prikazLinkova = 'svi';
+  var linkoviCache = null;   // samo dok je ekran otvoren; ne pamti se na telefonu
+
+  function ekranLinkovi() {
+    var s = global.Server.stanje();
+    if (s.uloga !== 'vlasnik') { idi('#/papiri'); return; }
+    app.innerHTML =
+      '<div class="zaglavlje"><button class="tiho" id="nazad">‹ Nazad</button><h1>Linkovi za roditelje</h1></div>' +
+      '<div class="kartica"><div class="slab">Svaka porodica ima jedan link; braća i sestre su na istom. Šalji ga sa svog telefona — ' +
+      'roditelji znaju tvoj broj. Kad roditelj sačuva, ovde piše „popunio“.</div>' +
+      '<div class="dugmad puno razmak"><a class="dugme" href="#/uvoz-spiska">Uvezi spisak iz Excela</a></div></div>' +
+      '<div id="linkovi"><div class="prazno">Učitavam…</div></div>';
+    app.querySelector('#nazad').addEventListener('click', function () { idi('#/papiri'); });
+    global.Server.linkovi().then(function (lista) {
+      if (global.location.hash !== '#/linkovi') return;
+      linkoviCache = lista || [];
+      nacrtajLinkove();
+    }, function (e) {
+      var el = app.querySelector('#linkovi');
+      if (el) el.innerHTML = '<div class="greska">Linkovi se ne vide bez veze sa serverom. ' + esc(e.message) + '</div>';
+    });
+  }
+
+  function nacrtajLinkove() {
+    var el = app.querySelector('#linkovi');
+    if (!el) return;
+    var PRIKAZI = [
+      { k: 'svi', t: 'Sve porodice', f: function () { return true; } },
+      { k: 'nije', t: 'Nije poslato', f: function (l) { return !l.poslat && !l.otvoren && !l.popunjen; } },
+      { k: 'ceka', t: 'Čeka odgovor', f: function (l) { return (l.poslat || l.otvoren) && !l.popunjen; } },
+      { k: 'gotovo', t: 'Popunjeno', f: function (l) { return !!l.popunjen; } }
+    ];
+    var prikaz = PRIKAZI.filter(function (x) { return x.k === prikazLinkova; })[0] || PRIKAZI[0];
+    var lista = linkoviCache.filter(prikaz.f).sort(function (a, b) { return (a.ime || '').localeCompare(b.ime || '', 'sr-Latn'); });
+    if (!linkoviCache.length) {
+      el.innerHTML = '<div class="prazno">Nema nijednog roditelja. Uvezi spisak ili upiši roditelja u papire deteta.</div>';
+      return;
+    }
+    el.innerHTML =
+      '<label for="lprikaz">Prikaži</label><select id="lprikaz">' + PRIKAZI.map(function (x) {
+        var n = linkoviCache.filter(x.f).length;
+        return '<option value="' + x.k + '"' + (x === prikaz ? ' selected' : '') + '>' + x.t + ' (' + n + ')</option>';
+      }).join('') + '</select>' +
+      (lista.length ? lista.map(function (l) {
+        var broj = brojZaPoruku(l.telefon);
+        var i = linkoviCache.indexOf(l);
+        return '<div class="kartica razmak">' +
+          '<div class="red"><div class="rast"><b>' + esc(l.ime) + '</b>' +
+          '<div class="slab">' + esc((l.deca || []).join(', ') || 'bez dece') + (l.telefon ? ' · ' + esc(l.telefon) : '') + '</div></div>' +
+          stanjeLinka(l) + '</div>' +
+          '<div class="dugmad puno razmak">' +
+          (broj ? '<a class="dugme glavno" data-salji="' + i + '" href="sms:' + esc(broj) + '?&body=' + encodeURIComponent(tekstPoruke(l)) + '">SMS</a>' : '') +
+          (navigator.share ? '<button data-podeli="' + i + '">Viber…</button>' : '') +
+          '<button data-kopiraj="' + i + '">Kopiraj poruku</button></div>' +
+          '<div class="dugmad razmak"><button class="tiho malo" data-novi="' + i + '">Nov link (stari prestaje da radi)</button></div>' +
+          '</div>';
+      }).join('') : '<div class="prazno">Nema porodica za ovaj izbor.</div>');
+
+    function poslato(l) {
+      if (l.poslat) return;
+      l.poslat = new Date().toISOString();
+      global.Server.linkPoslat(l.roditelj).catch(function () { /* nije bitno: zna se i kad roditelj otvori */ });
+      global.setTimeout(nacrtajLinkove, 400);
+    }
+    el.querySelector('#lprikaz').addEventListener('change', function (e) { prikazLinkova = e.target.value; nacrtajLinkove(); });
+    el.querySelectorAll('[data-salji]').forEach(function (a) {
+      a.addEventListener('click', function () { poslato(linkoviCache[a.getAttribute('data-salji')]); });
+    });
+    el.querySelectorAll('[data-podeli]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var l = linkoviCache[b.getAttribute('data-podeli')];
+        navigator.share({ text: tekstPoruke(l) }).then(function () { poslato(l); }, function () { /* odustao */ });
+      });
+    });
+    el.querySelectorAll('[data-kopiraj]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var l = linkoviCache[b.getAttribute('data-kopiraj')];
+        var ok = function () { poruka('Poruka je kopirana. Nalepi je u Viber.'); poslato(l); };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(tekstPoruke(l)).then(ok, function () { global.prompt('Kopiraj poruku:', tekstPoruke(l)); });
+        } else {
+          global.prompt('Kopiraj poruku:', tekstPoruke(l));
+        }
+      });
+    });
+    el.querySelectorAll('[data-novi]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var l = linkoviCache[b.getAttribute('data-novi')];
+        pitaj('Nov link za ' + l.ime + '? Stari prestaje da radi.', [
+          { tekst: 'Napravi nov link', vrednost: true, klasa: 'opasno' }
+        ]).then(function (da) {
+          if (!da) return;
+          global.Server.noviLink(l.roditelj).then(function () {
+            poruka('Nov link je napravljen. Pošalji ga ponovo.');
+            ekranLinkovi();
+          }, function (e) { global.alert('Nije napravljen. ' + e.message); });
+        });
+      });
+    });
+  }
+
+  /* Datum iz Excela: 11.4.2014, 11.04.2014., 11/04/2014 ili 2014-04-11. */
+  function datumIzSpiska(t) {
+    t = String(t || '').trim();
+    if (!t) return '';
+    var m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+    var d = m ? [m[1], m[2], m[3]] : null;
+    m = /^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})\.?$/.exec(t);
+    if (m) d = [m[3], m[2], m[1]];
+    if (!d) return null;
+    var iso = d[0] + '-' + pad(Number(d[1])) + '-' + pad(Number(d[2]));
+    var x = new Date(iso + 'T12:00:00');
+    if (isNaN(x.getTime()) || x.getMonth() + 1 !== Number(d[1]) || iso > danas()) return null;
+    return iso;
+  }
+
+  /* Redovi nalepljeni iz Excela (odvojeni tabom), ili iz CSV-a (; ili ,).
+     Kolone: dete, datum rodjenja, grupa, roditelj, telefon. */
+  function procitajSpisak(tekst) {
+    var out = { redovi: [], greske: [], bezRoditelja: 0 };
+    String(tekst || '').split(/\r?\n/).forEach(function (linija, n) {
+      if (!linija.trim()) return;
+      var sep = linija.indexOf('\t') >= 0 ? '\t' : linija.indexOf(';') >= 0 ? ';' : ',';
+      var k = linija.split(sep).map(function (c) { return c.trim().replace(/^"(.*)"$/, '$1').trim(); });
+      if (n === 0 && /ime/i.test(k[0]) && !/\d/.test(linija)) return;   // naslovni red
+      var red = { ime: k[0] || '', datumRodjenja: datumIzSpiska(k[1]), grupa: k[2] || '', roditelj: k[3] || '', telefon: k[4] || '' };
+      var razlog = !red.ime ? 'nema imena deteta' : red.datumRodjenja === null ? 'datum rođenja „' + k[1] + '“ nije jasan' : '';
+      if (razlog) { out.greske.push({ red: n + 1, tekst: linija, razlog: razlog }); return; }
+      if (!red.roditelj || !red.telefon) out.bezRoditelja++;
+      out.redovi.push(red);
+    });
+    return out;
+  }
+
+  function ekranUvozSpiska() {
+    if (global.Server.stanje().uloga !== 'vlasnik') { idi('#/papiri'); return; }
+    app.innerHTML =
+      '<div class="zaglavlje"><button class="tiho" id="nazad">‹ Nazad</button><h1>Uvoz spiska</h1></div>' +
+      '<div class="kartica uputstvo"><ol>' +
+      '<li>U Excelu označi redove sa decom i kopiraj ih. Kolone redom: <b>ime i prezime deteta · datum rođenja · grupa · ' +
+      'ime i prezime roditelja · telefon roditelja</b>.</li>' +
+      '<li>Nalepi ih ovde i proveri pregled ispod.</li>' +
+      '<li>Dete koje je već u evidenciji se ne duplira. Isti telefon je isti roditelj: braća i sestre dobijaju jedan link.</li>' +
+      '</ol></div>' +
+      '<label for="spisak">Spisak</label><textarea id="spisak" rows="8" placeholder="Luka Lukić&#9;11.4.2014&#9;pioniri&#9;Vesna Lukić&#9;064 123 4567"></textarea>' +
+      '<div id="pregled"></div>' +
+      '<div class="dugmad puno razmak"><button class="glavno" id="uvezi" disabled>Uvezi</button></div>';
+    var procitano = { redovi: [], greske: [] };
+    function pregled() {
+      procitano = procitajSpisak(vrednost('#spisak'));
+      var dugme = app.querySelector('#uvezi');
+      dugme.disabled = !procitano.redovi.length;
+      dugme.textContent = procitano.redovi.length ? 'Uvezi ' + procitano.redovi.length + ' ' + mnozina(procitano.redovi.length, 'dete', 'deteta', 'dece') : 'Uvezi';
+      app.querySelector('#pregled').innerHTML =
+        (procitano.greske.length ? '<div class="kartica opomena-kopija razmak"><b>Ovi redovi se preskaču</b>' +
+          procitano.greske.map(function (g) {
+            return '<div class="slab" style="margin-top:6px">' + g.red + '. red: ' + esc(g.razlog) + '</div>';
+          }).join('') + '</div>' : '') +
+        (procitano.bezRoditelja ? '<div class="slab razmak">' + procitano.bezRoditelja + ' ' +
+          mnozina(procitano.bezRoditelja, 'dete nema', 'deteta nemaju', 'dece nema') + ' roditelja ili telefon: ući će u evidenciju, ali bez linka.</div>' : '') +
+        (procitano.redovi.length ? '<div class="kartica razmak" style="overflow-x:auto"><table class="tabela">' +
+          '<tr><th>Dete</th><th>Rođeno</th><th>Grupa</th><th>Roditelj</th><th>Telefon</th></tr>' +
+          procitano.redovi.map(function (r) {
+            return '<tr><td>' + esc(r.ime) + '</td><td>' + (r.datumRodjenja ? fmtDatum(r.datumRodjenja) : '<span class="slab">–</span>') +
+              '</td><td>' + esc(r.grupa) + '</td><td>' + esc(r.roditelj) + '</td><td>' + esc(r.telefon) + '</td></tr>';
+          }).join('') + '</table></div>' : '');
+    }
+    app.querySelector('#nazad').addEventListener('click', function () { idi('#/linkovi'); });
+    app.querySelector('#spisak').addEventListener('input', pregled);
+    app.querySelector('#uvezi').addEventListener('click', function () {
+      var dugme = this;
+      dugme.disabled = true;
+      dugme.textContent = 'Uvozim…';
+      global.Server.uveziSpisak(procitano.redovi).then(function (o) {
+        poruka('Uvezeno: ' + o.novih + ' novo, ' + o.postojecih + ' već postoji; roditelja novih ' + o.roditelja + '.');
+        idi('#/linkovi');
+      }, function (e) {
+        dugme.disabled = false;
+        dugme.textContent = 'Uvezi';
+        global.alert('Spisak nije uvezen. ' + e.message);
+      });
+    });
+  }
+
+  /* Knjiga clanova (Zakon o sportu, cl. 49): za stampu ili Excel. Ne pamti se
+     na telefonu; svaki put se trazi od baze. */
+  function ekranKnjiga() {
+    if (global.Server.stanje().uloga !== 'vlasnik') { idi('#/papiri'); return; }
+    app.innerHTML =
+      '<div class="zaglavlje bez-stampe"><button class="tiho" id="nazad">‹ Nazad</button><h1>Knjiga članova</h1></div>' +
+      '<div class="slab bez-stampe">Ono što zakon traži za knjigu članova. Podatke upisuju roditelji na svom linku; vidi ih samo vlasnik, ' +
+      'a na telefonu se ne čuvaju.</div>' +
+      '<div id="knjiga"><div class="prazno">Učitavam…</div></div>';
+    app.querySelector('#nazad').addEventListener('click', function () { idi('#/papiri'); });
+    global.Server.knjiga().then(function (lista) {
+      var el = app.querySelector('#knjiga');
+      if (!el || global.location.hash !== '#/knjiga') return;
+      lista = (lista || []).slice().sort(function (a, b) {
+        return (a.upis || '9999').localeCompare(b.upis || '9999') || (a.ime || '').localeCompare(b.ime || '', 'sr-Latn');
+      });
+      var fali = lista.filter(function (x) { return !x.prebivaliste; }).length;
+      function adresa(x) { return [x.prebivaliste, x.boraviste ? 'živi: ' + x.boraviste : ''].filter(Boolean).join('; '); }
+      var KOLONE = [
+        ['Ime i prezime', function (x) { return x.ime; }],
+        ['Ime oca', function (x) { return x.imeOca; }],
+        ['Datum rođenja', function (x) { return fmtDatum(x.datumRodjenja); }],
+        ['Državljanstvo', function (x) { return x.drzavljanstvo; }],
+        ['Lični dokument', function (x) { return x.dokument; }],
+        ['Prebivalište i boravište', adresa],
+        ['Kontakt', function (x) { return x.kontakt; }],
+        ['Učlanjen', function (x) { return fmtDatum(x.upis); }],
+        ['Prestanak', function (x) { return fmtDatum(x.ispis); }]
+      ];
+      el.innerHTML =
+        '<div class="slab bez-stampe razmak">' + lista.length + ' ' + mnozina(lista.length, 'član', 'člana', 'članova') +
+        (fali ? ' · ' + fali + ' bez podataka sa linka' : '') + '</div>' +
+        '<div class="dugmad puno razmak bez-stampe"><button id="stampaj">Štampaj</button><button id="kcsv">Preuzmi za Excel</button></div>' +
+        '<div class="kartica razmak" style="overflow-x:auto"><table class="tabela knjiga">' +
+        '<tr><th>Rb.</th>' + KOLONE.map(function (k) { return '<th>' + k[0] + '</th>'; }).join('') + '</tr>' +
+        lista.map(function (x, i) {
+          return '<tr><td>' + (i + 1) + '.</td>' + KOLONE.map(function (k) {
+            var v = k[1](x);
+            return '<td>' + (v ? esc(v) : '<span class="slab">–</span>') + '</td>';
+          }).join('') + '</tr>';
+        }).join('') + '</table></div>';
+      el.querySelector('#stampaj').addEventListener('click', function () { global.print(); });
+      el.querySelector('#kcsv').addEventListener('click', function () {
+        var redovi = [['Rb.'].concat(KOLONE.map(function (k) { return k[0]; }))].concat(lista.map(function (x, i) {
+          return [i + 1].concat(KOLONE.map(function (k) { return k[1](x) || ''; }));
+        }));
+        if (preuzmi('knjiga-clanova-' + danas() + '.csv', '﻿' + global.DB.uCsv(redovi), 'text/csv')) poruka('Preuzeto.');
+      });
+    }, function (e) {
+      var el = app.querySelector('#knjiga');
+      if (el) el.innerHTML = '<div class="greska">Knjiga se ne vidi bez veze sa serverom. ' + esc(e.message) + '</div>';
     });
   }
 

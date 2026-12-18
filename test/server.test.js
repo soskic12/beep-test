@@ -83,6 +83,25 @@ function napraviServer() {
       delete s.papiri[telo.dete];
       return odgovor(204, null);
     }
+    if (put.endsWith('uvezi_spisak')) {
+      if (n.uloga !== 'vlasnik') return odgovor(400, { message: 'spisak uvozi samo vlasnik evidencije' });
+      let novih = 0, postojecih = 0;
+      telo.spisak.forEach((r) => {
+        const ima = Object.values(s.igrac).find((z) => z.podaci.ime === r.ime);
+        if (ima) { postojecih++; return; }
+        const id = 'u' + (++s.broj), sad = new Date().toISOString();
+        upisi('igrac', { id, izmenjen: sad, podaci: { id, ime: r.ime, grupa: r.grupa, datumRodjenja: r.datumRodjenja, izmenjen: sad } }, 'vlasnik');
+        s.papiri[id] = { roditelj: { ime: r.roditelj, telefon: r.telefon }, link: { poslat: null, otvoren: null, popunjen: null } };
+        novih++;
+      });
+      return odgovor(200, { novih, postojecih, roditelja: novih });
+    }
+    if (put.endsWith('linkovi') || put.endsWith('knjiga_clanova')) {
+      if (n.uloga !== 'vlasnik') return odgovor(400, { message: 'vidi samo vlasnik evidencije' });
+      return odgovor(200, put.endsWith('linkovi')
+        ? [{ roditelj: 'r1', ime: 'Mama', telefon: '064', deca: ['A'], kljuc: 'TAJNI-KLJUC-0123456789abcdefghij' }]
+        : [{ ime: 'A', prebivaliste: 'Tajna adresa 1' }]);
+    }
     return odgovor(404, { message: 'nema' });
   };
   return s;
@@ -388,4 +407,34 @@ test('pražnjenje telefona briše i papire', async () => {
   a.Server.zaboraviRazmenu();
   assert.strictEqual(a.Server.papir(p.id), null);
   assert.ok(!a.memorija['beeptest.papiri.v1']);
+});
+
+test('uvoz spiska: deca stižu na telefon vlasnika i trenera, sa roditeljem u papirima', async () => {
+  const s = napraviServer();
+  const a = await prijavljen(s, 'v@x'), b = await prijavljen(s, 't@x');
+  const vec = a.DB.dodajIgraca({ ime: 'Već Na Telefonu' });
+  const o = await a.Server.uveziSpisak([
+    { ime: 'Već Na Telefonu', datumRodjenja: '', grupa: '', roditelj: 'Tata', telefon: '065' },
+    { ime: 'Novo Dete', datumRodjenja: '2015-03-02', grupa: 'pioniri', roditelj: 'Mama', telefon: '064' }
+  ]);
+  assert.deepStrictEqual([o.novih, o.postojecih], [1, 1], 'dete sa telefona prvo stigne u bazu, pa se ne duplira');
+  assert.ok(a.DB.igraci().some((p) => p.ime === 'Novo Dete'), 'uvezeno dete je odmah na telefonu vlasnika');
+  assert.ok(a.DB.igrac(vec.id));
+  const novo = a.DB.igraci().filter((p) => p.ime === 'Novo Dete')[0];
+  assert.strictEqual(a.Server.papir(novo.id).roditelj.ime, 'Mama');
+  await b.Server.uskladi();
+  assert.strictEqual(b.DB.igrac(novo.id).grupa, 'pioniri');
+  await assert.rejects(b.Server.uveziSpisak([{ ime: 'X' }]), /samo vlasnik/);
+});
+
+test('linkovi i knjiga članova se ne pamte na telefonu', async () => {
+  const s = napraviServer();
+  const a = await prijavljen(s, 'v@x'), b = await prijavljen(s, 't@x');
+  assert.strictEqual((await a.Server.linkovi())[0].kljuc, 'TAJNI-KLJUC-0123456789abcdefghij');
+  assert.strictEqual((await a.Server.knjiga())[0].prebivaliste, 'Tajna adresa 1');
+  await a.Server.uskladi();
+  const sve = JSON.stringify(a.memorija);
+  assert.ok(!sve.includes('TAJNI-KLJUC') && !sve.includes('Tajna adresa'), 'ključ linka i adresa ne ostaju u memoriji telefona');
+  await assert.rejects(b.Server.linkovi(), /samo vlasnik/);
+  await assert.rejects(b.Server.knjiga(), /samo vlasnik/);
 });

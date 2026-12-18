@@ -274,6 +274,34 @@
       .then(function () { obavesti(1); });
   }
 
+  /* ---------- licni link za roditelje (samo vlasnik) ----------
+
+     Linkovi i knjiga clanova se ne pamte na telefonu: kljuc u linku je
+     dozvola za podatke jedne porodice, a u knjizi su adrese i brojevi
+     dokumenata. Ekran ih trazi od baze svaki put kad se otvori. */
+
+  function linkovi() { return pozovi('linkovi', {}); }
+
+  function linkPoslat(rod) { return pozovi('link_poslat', { rod: rod }); }
+
+  /* Stari link prestaje da radi; vraca novi kljuc. */
+  function noviLink(rod) { return pozovi('novi_link', { rod: rod }); }
+
+  /* Pocetni spisak: deca i roditelji pravo u bazu, pa razmena donese decu na
+     telefon i papire uz njih. Pre toga se uskladjuje: dete koje je na ovom
+     telefonu a jos nije u bazi inace bi dobilo dvojnika. */
+  function uveziSpisak(redovi) {
+    var ishod = null;
+    return uskladi().then(function () {
+      return pozovi('uvezi_spisak', { spisak: redovi });
+    }).then(function (o) {
+      ishod = o;
+      return uskladi();
+    }).then(function () { return ishod; });
+  }
+
+  function knjiga() { return pozovi('knjiga_clanova', {}); }
+
   /* Brise sve o detetu iz baze, a razmena ga onda obrise i sa telefona. */
   function zaboraviDete(id) {
     return saDetetom(id)
@@ -347,6 +375,11 @@
     naServeru: naServeru,
     upisiPapir: upisiPapir,
     zaboraviDete: zaboraviDete,
+    linkovi: linkovi,
+    linkPoslat: linkPoslat,
+    noviLink: noviLink,
+    uveziSpisak: uveziSpisak,
+    knjiga: knjiga,
     slusaj: function (f) { javi = f; }
   };
 })(window);

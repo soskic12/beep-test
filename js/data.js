@@ -476,6 +476,7 @@
     obrisiTok: obrisiTok,
     izvoz: izvoz,
     uvoz: uvoz,
+    uCsv: uCsv,
     csv: csv,
     promene: promene,
     spoji: spoji,
